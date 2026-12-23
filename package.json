@@ -19,7 +19,8 @@
     "screenshots": "node scripts/make-screenshots.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1",
+    "@napi-rs/canvas": "^1.2.1",
+    "@playwright/test": "1.65.0",
     "@types/node": "^26.6.12",
     "fast-check": "^5.0.1",
     "pdfjs-dist": "^6.5.438",

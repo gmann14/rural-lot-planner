@@ -16,21 +16,22 @@ const call = (bearing: string, distance: number, name: string, downslope = false
 export const DEMO_CALLS: readonly LotCall[] = [
   call("N 6°09'50\" W", 132.26, "West line"),
   call("N 82°52'30\" E", 76.59, "North line"),
-  call("S 6°53'20\" E", 54.19, "Notch, west side"),
-  call("N 82°51'50\" E", 59.56, "Notch, north side"),
+  call("S 6°53'20\" E", 54.19, "Notch side"),
+  call("N 82°51'50\" E", 59.56, "Notch end"),
   call("S 7°27'00\" E", 89.46, "East line", true),
   call("S 87°34'10\" W", 139.13, "Road line"),
 ];
 
 export const DEMO_STREAM: readonly Pt[] = [
-  { x: 96, y: 190 }, { x: 104, y: 160 }, { x: 101, y: 137 }, { x: 110, y: 116 }, { x: 118, y: 97 },
-  { x: 116, y: 78 }, { x: 124, y: 58 }, { x: 121, y: 38 }, { x: 129, y: 16 }, { x: 127, y: -4 }, { x: 134, y: -30 }, { x: 131, y: -60 },
+  { x: 88, y: 230 }, { x: 95, y: 194 }, { x: 104, y: 160 }, { x: 101, y: 137 }, { x: 110, y: 116 }, { x: 118, y: 97 },
+  { x: 116, y: 78 }, { x: 124, y: 58 }, { x: 121, y: 38 }, { x: 129, y: 16 }, { x: 127, y: -4 }, { x: 134, y: -30 }, { x: 131, y: -60 }, { x: 140, y: -95 },
 ];
 export const DEMO_BARN = { x: 21, y: 101, width: 11, depth: 7.5, rotation: 6 };
-export const DEMO_ROAD: readonly [Pt, Pt] = [{ x: -80, y: -9.5 }, { x: 220, y: 3.2 }];
+export const DEMO_OAK = { x: 62, y: 52, r: 6.5 };
+export const DEMO_ROAD: readonly [Pt, Pt] = [{ x: -140, y: -12 }, { x: 280, y: 5.8 }];
 
 /** The pretend drone camera: a turned, slightly bowed photo, so that the line-up has real work to do. */
-export const DEMO_CAMERA = { width: 1500, height: 1200, metresPerPixel: 0.14, turn: 14, centre: { x: 63, y: 62 }, bow: 0.0035 };
+export const DEMO_CAMERA = { width: 1600, height: 1280, metresPerPixel: 0.18, turn: 14, centre: { x: 63, y: 62 }, bow: 0.0035 };
 
 /** Where a ground point lands in the demo photo. */
 export function demoPixel(g: Pt): Pt {
@@ -91,7 +92,7 @@ export function demoProject(standard: RulePack): Project {
     existing: [
       { id: "stream", kind: "stream", name: "Stream", flags: {}, form: "path", width: 2.4, points: DEMO_STREAM },
       rect("barn", "outbuilding", "Old barn", DEMO_BARN.x, DEMO_BARN.y, DEMO_BARN.width, DEMO_BARN.depth, DEMO_BARN.rotation),
-      spot("oak", "tree", "Big oak", 62, 52, 13),
+      spot("oak", "tree", "Big oak", DEMO_OAK.x, DEMO_OAK.y, DEMO_OAK.r * 2),
     ],
     layouts: [
       {

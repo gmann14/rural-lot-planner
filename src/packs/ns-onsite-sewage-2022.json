@@ -17,7 +17,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: any part of the system to all lot boundaries",
+        "section": "Section 4(1), Table 2: any part of the system to all lot boundaries",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -35,7 +35,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: any part of the system to downslope lot boundary",
+        "section": "Section 4(1), Table 2: any part of the system to downslope lot boundary",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -54,7 +54,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: any part of the system to drilled well",
+        "section": "Section 4(1), Table 2: any part of the system to drilled well",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -72,7 +72,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: any part of the system to dug well or other drinking water supply",
+        "section": "Section 4(1), Table 2: any part of the system to dug well or other drinking water supply",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -90,7 +90,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: non-water-tight portion to underground cistern or contained water supply",
+        "section": "Section 4(1), Table 2: non-water-tight portion to underground cistern or contained water supply",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -108,7 +108,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: non-water-tight portion to surface watercourse, wetland or marine water body",
+        "section": "Section 4(1), Table 2: non-water-tight portion to surface watercourse, wetland or marine water body",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -126,7 +126,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: non-water-tight portion to downslope ditch or drain that flows intermittently",
+        "section": "Section 4(1), Table 2: non-water-tight portion to downslope ditch or drain that flows intermittently",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -144,7 +144,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: non-water-tight portion to any water distribution system",
+        "section": "Section 4(1), Table 2: non-water-tight portion to any water distribution system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -162,7 +162,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: non-water-tight portion to foundation drainage system",
+        "section": "Section 4(1), Table 2: non-water-tight portion to foundation drainage system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -181,7 +181,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: water-tight portion to underground cistern or contained water supply",
+        "section": "Section 4(1), Table 2: water-tight portion to underground cistern or contained water supply",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -199,7 +199,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: water-tight portion to surface watercourse, wetland or marine water body",
+        "section": "Section 4(1), Table 2: water-tight portion to surface watercourse, wetland or marine water body",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -217,7 +217,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: water-tight portion to foundation drainage system",
+        "section": "Section 4(1), Table 2: water-tight portion to foundation drainage system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -236,7 +236,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: water-tight portion to private water distribution system",
+        "section": "Section 4(1), Table 2: water-tight portion to private water distribution system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -255,7 +255,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: water-tight portion to water lateral connected to a central distribution system, if a pressure-fed effluent pipe",
+        "section": "Section 4(1), Table 2: water-tight portion to water lateral connected to a central distribution system, if a pressure-fed effluent pipe",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
@@ -273,7 +273,7 @@
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
-        "section": "Section 4(1), Table 2, horizontal clearance: water-tight portion to water lateral connected to a central distribution system, if a gravity fed effluent pipe",
+        "section": "Section 4(1), Table 2: water-tight portion to water lateral connected to a central distribution system, if a gravity fed effluent pipe",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
         "basis": "legal-minimum"
