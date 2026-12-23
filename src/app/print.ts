@@ -1,9 +1,12 @@
 /** The printed sheet: the plan at a true scale, then the list of checks with their sources. */
+import { accuracyParts, type Accuracy } from "../lib/accuracy";
+import { accuracyOf } from "../lib/catalogue";
 import { edges, lerp, signedArea, type Pt } from "../lib/geometry";
 import { currentLayout } from "../lib/project";
-import { layOutSheet, PAPERS, PAGE_MARGIN, type Sheet } from "../lib/sheet";
+import { layOutSheet, PAPERS, PAGE_MARGIN, scaleName, type Sheet } from "../lib/sheet";
 import { formatBearing } from "../lib/survey";
-import { formatArea, formatLength, formatMeasured, formatMinimum } from "../lib/units";
+import { formatArea, formatError, formatLength, formatMinimum } from "../lib/units";
+import { closureText, errorText, lacksAccuracy, measuredText, resultWord, settleText, shortReading, sourceText, summarise } from "../lib/words";
 import { byId, h, s } from "./dom";
 import { drawItem, labelPoint, labelRoom, pathData, uprightAngle } from "./draw";
 import { getDerived, getProject, view } from "./store";
@@ -13,7 +16,7 @@ export const BOUNDARY_WIDTH = 0.5;
 
 export function buildPlanSheet(sheet: Sheet): SVGSVGElement {
   const p = getProject();
-  const { traverse, items, fit, check } = getDerived();
+  const { traverse, lot, items, fit, check } = getDerived();
   const { paper, frame, toPaper, scale } = sheet;
   const k = 1000 / scale;
   const clip = `sheet-${Math.random().toString(36).slice(2)}`;
@@ -44,11 +47,11 @@ export function buildPlanSheet(sheet: Sheet): SVGSVGElement {
 
   const room = labelRoom(1.45, 3);
   for (const f of check.findings) {
-    if (f.type !== "rule" || (f.status !== "fail" && f.status !== "warn")) continue;
-    const a = toPaper(f.link.from), b = toPaper(f.link.to), words = formatMeasured(f.link.distance, p.units);
-    plan.append(s("path", { class: "short", d: `M${a.x} ${a.y}L${b.x} ${b.y}`, "stroke-width": 0.35 }));
+    if (f.type !== "rule" || f.status === "ok" || lacksAccuracy(f)) continue;
+    const a = toPaper(f.link.from), b = toPaper(f.link.to), words = shortReading(f, p.units), unsure = f.status === "undecided" ? " unsure" : "";
+    plan.append(s("path", { class: `short${unsure}`, d: `M${a.x} ${a.y}L${b.x} ${b.y}`, "stroke-width": 0.35 }));
     const m = room(words, [0.5, 0.35, 0.65, 0.2, 0.8, 0.95].map((t) => lerp(a, b, t)), "middle", true);
-    if (m) labels.push(text(m.x, m.y, 2.5, words, { class: "halo short-text", dy: "0.35em", "text-anchor": "middle" }));
+    if (m) labels.push(text(m.x, m.y, 2.5, words, { class: `halo short-text${unsure}`, dy: "0.35em", "text-anchor": "middle" }));
   }
   for (const item of items) {
     if (["effluent-pipe", "water-line"].includes(item.kind)) continue;
@@ -76,40 +79,47 @@ export function buildPlanSheet(sheet: Sheet): SVGSVGElement {
   svg.append(s("path", { class: "north", d: `M${nx} ${ny - 9}L${nx + 3} ${ny + 2}L${nx} ${ny}L${nx - 3} ${ny + 2}Z` }), text(nx, ny + 6, 3.4, "N", { "text-anchor": "middle" }));
 
   const base = frame.y + frame.height, left = PAGE_MARGIN, right = paper.width - PAGE_MARGIN;
-  const barLength = sheet.bar * k, bx = right - 58, by = base + 13;
+  const barLength = sheet.bar.paper, bx = right - 58, by = base + 13;
   const half = (n: number, fill: string): SVGRectElement => s("rect", { class: "bar", x: bx + (n * barLength) / 2, y: by, width: barLength / 2, height: 1.6, fill, stroke: "#000", "stroke-width": 0.2 });
   svg.append(half(0, "#000"), half(1, "#fff"),
-    text(bx, by - 1.2, 2.6, "0"), text(bx + barLength, by - 1.2, 2.6, `${sheet.bar} m`, { "text-anchor": "middle" }),
-    text(bx, base + 6.5, 4.2, `Scale 1:${scale}`, { "font-weight": 700 }),
+    text(bx, by - 1.2, 2.6, "0"), text(bx + barLength, by - 1.2, 2.6, `${sheet.bar.ground} ${p.units}`, { "text-anchor": "middle" }),
+    text(bx, base + 6.5, 4.2, `Scale ${scaleName(scale, p.units)}`, { "font-weight": 700 }),
     text(bx, by + 5, 2.4, `This bar is ${Number(barLength.toFixed(1))} mm long when printed at 100%.`));
-  const t = traverse;
+  const t = traverse, sure = p.lotAccuracy.metres === null ? "Accuracy of the lot lines unknown." : `Lot lines good to ${formatError(lot.accuracy.metres, p.units)}.`;
   svg.append(
     text(left, base + 6.5, 4.6, p.name, { "font-weight": 700 }),
     text(left, base + 11.8, 3.4, currentLayout(p)?.name ?? ""),
-    text(left, base + 16.4, 2.6, `Lot area ${formatArea(t.area, p.units)}. Survey calls close to ${(t.closure.distance * 1000).toFixed(0)} mm.`),
-    text(left, base + 20.4, 2.6, `${check.fails} failed and ${check.warns} warned of ${check.findings.length} checks. Printed ${new Date().toISOString().slice(0, 10)}.`),
+    text(left, base + 16.4, 2.6, `Lot area ${formatArea(t.area, p.units)}. Survey calls close to ${closureText(t.closure.distance, p.units)}. ${sure}${p.grid ? ` Bearings: ${p.grid}.` : ""}`),
+    text(left, base + 20.4, 2.6, `${summarise(check)}. Printed ${new Date().toISOString().slice(0, 10)}.`),
     text(left, base + 24.4, 2.6, "Planning sketch only. Not a survey, a septic design or a permit approval.", { "font-weight": 700 }));
   return svg;
 }
 
 function buildCheckList(): HTMLElement {
   const p = getProject();
-  const { check } = getDerived();
-  const word = { fail: "Fail", warn: "Warning", close: "Close", ok: "Pass" };
+  const { check, items, lot, errors } = getDerived();
+  const u = p.units;
+  const placed = { survey: "From the survey", photo: "Traced on the photo", typed: "Measured or typed in", planned: "Planned", unknown: "Not known" };
+  const position = (name: string, a: Accuracy): HTMLElement => h("tr", {}, h("td", {}, name), h("td", {}, placed[a.placed]), h("td", {}, formatError(accuracyParts(a, errors).metres, u)));
   const rules = check.findings.filter((f) => f.type === "rule");
   const clashes = check.findings.filter((f) => f.type !== "rule");
   return h("section", { class: "check-list" }, h("h1", {}, `Checks for ${currentLayout(p)?.name ?? p.name}`),
-    clashes.length ? h("ul", {}, ...clashes.map((f) => h("li", {}, `${word[f.status]}: ${f.itemName} ${f.verb} ${f.otherName}.`))) : null,
-    h("table", {}, h("thead", {}, h("tr", {}, ...["Result", "From", "To", "Measured", "Minimum", "Source"].map((x) => h("th", {}, x)))),
-      h("tbody", {}, ...rules.map((f) => (f.type === "rule" ? h("tr", {}, h("td", {}, word[f.status]), h("td", {}, f.itemName), h("td", {}, f.otherName), h("td", {}, formatMeasured(f.link.distance, p.units)), h("td", {}, formatMinimum(f.rule.minDistance, p.units)),
-        h("td", {}, `${f.rule.source.basis === "legal-minimum" ? "Legal minimum" : "Working figure"}: ${[f.rule.source.document, f.rule.source.section, f.rule.source.date].filter(Boolean).join(", ")}`)) : null)))),
-    h("p", {}, "Distances are measured on the plan, edge to edge. They are only as good as the survey calls, the photo and the positions entered."));
+    h("p", { class: "result" }, `${summarise(check)}.`, check.rules ? "" : " Things that overlap or cross the lot line are still found."),
+    clashes.length ? h("ul", {}, ...clashes.map((f) => h("li", {}, `${resultWord(f)}: ${f.itemName} ${f.verb} ${f.otherName}.`))) : null,
+    rules.length ? h("table", {}, h("thead", {}, h("tr", {}, ...["Result", "From", "To", "Measured", "Minimum", "Source"].map((x) => h("th", {}, x)))),
+      h("tbody", {}, ...rules.map((f) => (f.type === "rule" ? h("tr", {}, h("td", {}, resultWord(f)), h("td", {}, f.itemName), h("td", {}, f.otherName),
+        h("td", {}, measuredText(f, u), f.status === "undecided" ? h("small", {}, `${errorText(f, u)} ${settleText(f, u)}`) : null), h("td", {}, formatMinimum(f.rule, u)),
+        h("td", {}, `${f.rule.source.basis === "legal-minimum" ? "Legal minimum" : "Working figure"}: ${sourceText(f.rule)}${f.rule.source.checkedOn ? `. Last checked ${f.rule.source.checkedOn}.` : ""}`)) : null)))) : null,
+    h("h2", {}, "How well each position is known"),
+    h("table", {}, h("thead", {}, h("tr", {}, ...["Thing", "How it was placed", "Good to"].map((x) => h("th", {}, x)))),
+      h("tbody", {}, position("Lot lines", lot.accuracy), ...items.map((i) => position(i.name, accuracyOf(i))))),
+    h("p", {}, "Distances are measured on the plan, edge to edge. The figure after ± is the two positions' errors added together. Too close to call means the minimum falls within that error."));
 }
 
 /** Rebuilt just before printing, whether from the button or the browser's own print command. */
 export function preparePrint(): void {
-  const paper = PAPERS.find((q) => q.id === view.paper) ?? PAPERS[0];
-  const sheet = paper ? layOutSheet(getDerived().traverse.corners, paper, view.scale ?? undefined) : null;
+  const paper = PAPERS.find((q) => q.id === getProject().paper) ?? PAPERS[0];
+  const sheet = paper ? layOutSheet(getDerived().traverse.corners, paper, getProject().units, getProject().scale) : null;
   const root = byId("print");
   if (!paper || !sheet) {
     root.replaceChildren(h("p", {}, "Enter the lot before you print it."));

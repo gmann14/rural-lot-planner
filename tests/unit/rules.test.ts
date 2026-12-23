@@ -1,24 +1,29 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import type { Accuracy, SiteErrors } from "../../src/lib/accuracy";
 import { itemShape, itemTags, KINDS, TAG_NAMES, type Item } from "../../src/lib/catalogue";
 import { checkLayout, compareLayouts, type Finding, type Lot } from "../../src/lib/check";
 import { CLASHES } from "../../src/lib/clashes";
 import { demoProject } from "../../src/lib/demo";
 import { shapeLink, type Pt } from "../../src/lib/geometry";
-import { lotTraverse, projectFit, projectLot } from "../../src/lib/project";
+import { lotTraverse, projectFit, projectLot, siteErrors } from "../../src/lib/project";
 import { parseRulePack, type RulePack } from "../../src/lib/rules";
-import json from "../../src/packs/ns-onsite-sewage-2022.json";
+import json from "../../rules/ca/ns/onsite-sewage-2022.json";
 import { real, RUNS, turn } from "./arbitraries";
 
 const parsed = parseRulePack(json);
 if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
 const standard: RulePack = parsed.value;
 
-const lot = (corners: Pt[], downslope: number[] = []): Lot => ({ corners, sides: corners.map((_, i) => ({ name: `Side ${i + 1}`, downslope: downslope.includes(i) })) });
+// Positions with no error at all, so that these tests see only the distances.
+const EXACT: Accuracy = { placed: "typed", metres: 0 };
+const NO_ERROR: SiteErrors = { photoFit: 0, setOut: 0 };
+
+const lot = (corners: Pt[], downslope: number[] = []): Lot => ({ corners, accuracy: EXACT, sides: corners.map((_, i) => ({ name: `Side ${i + 1}`, downslope: downslope.includes(i) })) });
 const big = lot([{ x: -500, y: -500 }, { x: 500, y: -500 }, { x: 500, y: 500 }, { x: -500, y: 500 }], [0]);
-const rect = (kind: string, x: number, y: number, width = 10, depth = 10, rotation = 0, flags = {}): Item => ({ id: `${kind}-${x}-${y}`, kind, name: kind, flags, form: "rect", x, y, width, depth, rotation });
-const spot = (kind: string, x: number, y: number, width = 1): Item => ({ id: `${kind}-${x}-${y}`, kind, name: kind, flags: {}, form: "point", x, y, width });
-const line = (kind: string, points: Pt[], width = 0.1, flags = {}): Item => ({ id: `${kind}-${points[0]?.x}`, kind, name: kind, flags, form: "path", points, width });
+const rect = (kind: string, x: number, y: number, width = 10, depth = 10, rotation = 0, flags = {}): Item => ({ id: `${kind}-${x}-${y}`, kind, name: kind, flags, accuracy: EXACT, form: "rect", x, y, width, depth, rotation });
+const spot = (kind: string, x: number, y: number, width = 1): Item => ({ id: `${kind}-${x}-${y}`, kind, name: kind, flags: {}, accuracy: EXACT, form: "point", x, y, width });
+const line = (kind: string, points: Pt[], width = 0.1, flags = {}): Item => ({ id: `${kind}-${points[0]?.x}`, kind, name: kind, flags, accuracy: EXACT, form: "path", points, width });
 const problems = (r: { findings: readonly Finding[] }) => r.findings.filter((f) => f.status === "fail" || f.status === "warn");
 
 describe("the Nova Scotia pack", () => {
@@ -65,13 +70,13 @@ describe("the Nova Scotia pack", () => {
     };
     for (const [from, to, min] of TABLE_2) {
       if (to.startsWith("lot-line")) continue;
-      expect(problems(checkLayout(big, make(from, to, min - 0.01), [standard])), `${from} to ${to}`).toHaveLength(1);
-      expect(problems(checkLayout(big, make(from, to, min), [standard])), `${from} to ${to}`).toHaveLength(0);
+      expect(problems(checkLayout(big, make(from, to, min - 0.01), [standard], NO_ERROR)), `${from} to ${to}`).toHaveLength(1);
+      expect(problems(checkLayout(big, make(from, to, min), [standard], NO_ERROR)), `${from} to ${to}`).toHaveLength(0);
     }
   });
 
   it("holds the downslope line to 9 m and the others to 3 m", () => {
-    const at = (x: number, y: number) => problems(checkLayout(big, [rect("septic-bed", x, y)], [standard])).map((f) => (f.type === "rule" ? f.rule.minDistance : f.type));
+    const at = (x: number, y: number) => problems(checkLayout(big, [rect("septic-bed", x, y)], [standard], NO_ERROR)).map((f) => (f.type === "rule" ? f.rule.minDistance : f.type));
     expect(at(0, -500 + 5 + 8.9)).toEqual([9]);
     expect(at(0, -500 + 5 + 9)).toEqual([]);
     expect(at(0, 500 - 5 - 3)).toEqual([]);
@@ -80,7 +85,7 @@ describe("the Nova Scotia pack", () => {
 });
 
 describe("things that share ground", () => {
-  const clash = (...items: Item[]) => problems(checkLayout(big, items, []));
+  const clash = (...items: Item[]) => problems(checkLayout(big, items, [], NO_ERROR));
 
   it("checks buildings against the well and the driveway", () => {
     expect(clash(rect("house", 0, 0), spot("drilled-well", 2, 2))).toMatchObject([{ status: "fail", verb: "sits on" }]);
@@ -104,14 +109,15 @@ describe("things that share ground", () => {
 
   it("catches a building across the notch of an L-shaped lot", () => {
     const l = lot([{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 30 }, { x: 30, y: 30 }, { x: 30, y: 60 }, { x: 0, y: 60 }]);
-    expect(problems(checkLayout(l, [rect("house", 30, 30, 30, 4, 135)], []))).toMatchObject([{ type: "lot", status: "fail" }]);
-    expect(problems(checkLayout(l, [rect("house", 25, 25, 30, 4, 135)], []))).toEqual([]);
+    expect(problems(checkLayout(l, [rect("house", 30, 30, 30, 4, 135)], [], NO_ERROR))).toMatchObject([{ type: "lot", status: "fail" }]);
+    expect(problems(checkLayout(l, [rect("house", 25, 25, 30, 4, 135)], [], NO_ERROR))).toEqual([]);
   });
 });
 
 describe("whole layouts", () => {
   const demo = demoProject(standard);
   const site = projectLot(demo);
+  const errors = siteErrors(demo, projectFit(demo, site.corners));
   const outcome = (fs: readonly Finding[]) => fs.map((f) => `${f.key} ${f.status} ${f.type === "rule" ? f.link.distance.toFixed(6) : ""}`).sort();
 
   it("gives the same answer wherever the lot is and whichever way it faces", async () => {
@@ -123,8 +129,8 @@ describe("whole layouts", () => {
           return it.form === "rect" ? { ...it, ...move(it), rotation: it.rotation + (a * 180) / Math.PI } : { ...it, ...move(it) };
         };
         const items = [...demo.existing, ...layout.items];
-        const here = checkLayout(site, items, demo.packs, demo.margin);
-        const there = checkLayout({ ...site, corners: site.corners.map(move) }, items.map(moved), demo.packs, demo.margin);
+        const here = checkLayout(site, items, demo.packs, errors);
+        const there = checkLayout({ ...site, corners: site.corners.map(move) }, items.map(moved), demo.packs, errors);
         expect(outcome(there.findings)).toEqual(outcome(here.findings));
       }),
       { numRuns: RUNS / 15 },
@@ -144,34 +150,29 @@ describe("whole layouts", () => {
           const d = shapeLink(itemShape(a), itemShape(b))?.distance ?? Infinity;
           if (d < r.minDistance - 1e-6) want.push(`${standard.id}/${r.id}:${a.id}:${b.id}`);
         }
-        const got = checkLayout(big, items, [standard]).findings.filter((f) => f.type === "rule" && f.status === "fail").map((f) => f.key);
+        const got = checkLayout(big, items, [standard], NO_ERROR).findings.filter((f) => f.type === "rule" && f.status === "fail").map((f) => f.key);
         expect(got.sort()).toEqual(want.sort());
       }),
       { numRuns: RUNS / 5 },
     );
   });
 
-  it("flags a pass that is thinner than the margin", () => {
-    const items = [rect("septic-bed", 0, 0), spot("dug-well", 5 + 30.1 + 0.5, 0)];
-    expect(checkLayout(big, items, [standard], 0.3)).toMatchObject({ fails: 0, warns: 0, close: 1 });
-    expect(checkLayout(big, items, [standard], 0.05)).toMatchObject({ close: 0 });
-  });
-
-  it("copes with no lot, no items and no rules", () => {
-    expect(checkLayout(lot([]), [], [])).toEqual({ findings: [], fails: 0, warns: 0, close: 0 });
-    expect(checkLayout(lot([]), [rect("house", 0, 0)], [standard]).fails).toBe(0);
-    expect(compareLayouts(lot([]), [], [{ id: "a", name: "A", items: [rect("house", 0, 0)] }], [standard]).layouts[0]?.coverage).toBe(0);
+  it("copes with no lot, no items and no rules, and says when nothing was checked", () => {
+    expect(checkLayout(lot([]), [], [], NO_ERROR)).toEqual({ findings: [], clashes: 0, tooClose: 0, undecided: 0, clear: 0, rules: 0, worst: null });
+    expect(checkLayout(lot([]), [rect("house", 0, 0)], [standard], NO_ERROR)).toMatchObject({ tooClose: 0, rules: 15 });
+    expect(compareLayouts(lot([]), [], [{ id: "a", name: "A", items: [rect("house", 0, 0)] }], [standard], NO_ERROR).layouts[0]?.coverage).toBe(0);
   });
 
   it("shows a demo that has something to find, and a photo that lines up to under half a metre", () => {
-    const c = compareLayouts(site, demo.existing, demo.layouts, demo.packs, demo.margin);
-    expect(c.layouts.map((l) => [l.name, l.result.fails, l.result.warns])).toEqual([["House by the road", 3, 0], ["House at the back", 0, 0], ["House in the middle", 0, 1]]);
+    const c = compareLayouts(site, demo.existing, demo.layouts, demo.packs, errors);
+    expect(c.layouts.map((l) => [l.name, l.result.clashes, l.result.tooClose, l.result.undecided, l.result.clear > 0])).toEqual([["House by the road", 0, 2, 1, true], ["House at the back", 0, 0, 0, true], ["House in the middle", 1, 0, 1, true]]);
+    expect(demo.current).toBe(demo.layouts[0]?.id);
     const t = lotTraverse(demo);
     expect(t.closure.distance).toBeLessThan(0.02);
     const fit = projectFit(demo, t.corners);
     expect(fit?.worst).toBeGreaterThan(0.05);
     expect(fit?.worst).toBeLessThan(0.5);
     const row = c.rows.find((r) => r.rule.id === "open-surface-water");
-    expect(row?.cells.map((x) => x?.status)).toEqual(["fail", "ok", "ok"]);
+    expect(row?.cells.map((x) => x?.status)).toEqual(["undecided", "ok", "ok"]);
   });
 });

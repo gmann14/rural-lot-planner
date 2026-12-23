@@ -64,15 +64,19 @@ function meet(p: Line, q: Line): Pt {
 
 const gap = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-for (const [name, paper, width, height, scale] of [["Letter", "letter", 279.4, 215.9, null], ["A4", "a4", 297, 210, 1250], ["A3", "a3", 420, 297, 750]] as const) {
+for (const [name, paper, width, height, scale, units] of [["Letter", "letter", 279.4, 215.9, null, "m"], ["A4", "a4", 297, 210, 1250, "m"], ["A3", "a3", 420, 297, 750, "m"], ["Letter in feet", "letter", 279.4, 215.9, 1200, "ft"]] as const) {
   test(`the boundary printed on ${name} measures true to the stated scale`, async ({ page }) => {
-    const parsed = parseRulePack(JSON.parse(await readFile("src/packs/ns-onsite-sewage-2022.json", "utf8")));
+    const parsed = parseRulePack(JSON.parse(await readFile("rules/ca/ns/onsite-sewage-2022.json", "utf8")));
     if (!parsed.ok) throw new Error("bad pack");
     const c = lotTraverse(demoProject(parsed.value)).corners;
     const [c1, c2, c3, , c5, c6] = c;
     if (!c1 || !c2 || !c3 || !c5 || !c6) throw new Error("the demo lot has six corners");
 
     await openDemo(page);
+    if (units === "ft") {
+      await openTab(page, "Lot");
+      await page.getByRole("radio", { name: "Feet" }).check();
+    }
     await openTab(page, "Print and files");
     await page.getByLabel("Paper").selectOption(paper);
     if (scale) await page.getByLabel("Scale").selectOption(String(scale));
@@ -81,7 +85,7 @@ for (const [name, paper, width, height, scale] of [["Letter", "letter", 279.4, 2
 
     expect(pdf.width).toBeCloseTo(width, 0);
     expect(pdf.height).toBeCloseTo(height, 0);
-    const stated = Number(/Scale 1:(\d+)/.exec(pdf.text)?.[1]);
+    const stated = Number(/Scale (?:1 in = \d+ ft \()?1:(\d+)/.exec(pdf.text)?.[1]);
     expect(stated).toBe(scale ?? 1000);
     expect(pdf.text).toContain("Not a survey");
     expect(pdf.pages).toBeGreaterThan(1);
@@ -99,7 +103,11 @@ for (const [name, paper, width, height, scale] of [["Letter", "letter", 279.4, 2
 test("the second page lists the checks with their sources", async ({ page }) => {
   await openDemo(page);
   const pdf = await getDocument({ data: new Uint8Array(await page.pdf({ preferCSSPageSize: true })), verbosity: 0 }).promise;
-  const text = (await (await pdf.getPage(2)).getTextContent()).items.map((t) => ("str" in t ? t.str : "")).join(" ").replace(/\s+/g, " ");
+  const text = (await Promise.all([2, 3, 4].filter((n) => n <= pdf.numPages).map(async (n) => (await (await pdf.getPage(n)).getTextContent()).items))).flat().map((t) => ("str" in t ? t.str : "")).join(" ").replace(/\s+/g, " ");
   expect(text).toContain("Checks for House by the road");
+  expect(text).toContain("2 too close, 1 too close to call, 21 clear");
+  expect(text).toContain("How well each position is known");
+  expect(text).toMatch(/Stream Traced on the photo 1\.5 m/);
+  expect(text).toContain("Last checked 2026-12-23");
   expect(text).toContain("Legal minimum: Nova Scotia On-site Sewage Disposal Systems Standard");
 });

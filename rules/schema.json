@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rule pack for Rural Lot Planner",
+  "description": "Minimum distances from one published document, for one region. The file goes in rules/<country>/<subdivision>/<municipality>/, leaving out the parts that do not apply.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "place",
+    "region",
+    "about",
+    "rules",
+    "notChecked"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 200,
+      "description": "The folder and file name joined with dashes. rules/ca/ns/onsite-sewage-2022.json is ca-ns-onsite-sewage-2022."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "A short name people will recognise."
+    },
+    "place": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The region in words, such as Nova Scotia, Canada."
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "country",
+        "subdivision",
+        "municipality"
+      ],
+      "properties": {
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "description": "ISO 3166-1 code, such as CA."
+        },
+        "subdivision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z0-9]{1,3}$",
+          "description": "Province, state or similar: the part of the ISO 3166-2 code after the dash, such as NS. Null when the rules cover the whole country."
+        },
+        "municipality": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Town, county or district as a short lower case name. Null when the rules cover the whole subdivision."
+        }
+      }
+    },
+    "about": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "What the pack covers and how the document says to measure."
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    },
+    "notChecked": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000,
+        "description": "One requirement."
+      },
+      "description": "What the same document asks for that this pack cannot test. An empty list claims there is nothing."
+    }
+  },
+  "$defs": {
+    "thing": {
+      "enum": [
+        "structure",
+        "septic",
+        "septic-open",
+        "septic-watertight",
+        "septic-tank",
+        "effluent-pressure",
+        "effluent-gravity",
+        "well",
+        "drilled-well",
+        "dug-well",
+        "cistern",
+        "water-line",
+        "water-line-private",
+        "water-line-central",
+        "surface-water",
+        "ditch-downslope",
+        "foundation-drain",
+        "driven",
+        "power-line",
+        "tree"
+      ]
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "appliesTo",
+        "measuredFrom",
+        "minDistance",
+        "unit",
+        "level",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 200,
+          "description": "Unique within the pack."
+        },
+        "appliesTo": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/thing"
+          },
+          "description": "What is being placed. The rule covers a thing with any of these."
+        },
+        "measuredFrom": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/thing"
+              },
+              {
+                "enum": [
+                  "lot-line",
+                  "lot-line-downslope"
+                ]
+              }
+            ]
+          },
+          "description": "What the distance is measured from. The rule covers any of these."
+        },
+        "minDistance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "description": "The number exactly as the document gives it."
+        },
+        "unit": {
+          "enum": [
+            "m",
+            "ft"
+          ],
+          "description": "The unit the document uses. Do not convert."
+        },
+        "level": {
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "description": "fail for a requirement, warn for advice."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Anything a reader needs to apply the number correctly."
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "document",
+            "section",
+            "date",
+            "url",
+            "checkedOn",
+            "basis"
+          ],
+          "properties": {
+            "document": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "The document's own title."
+            },
+            "section": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "Section, table and row."
+            },
+            "date": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "The date or edition printed on the document."
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https?://[^\\s\"'<>]+$",
+              "description": "Link to the document at the body that issued it."
+            },
+            "checkedOn": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "The day the number was last read against the document."
+            },
+            "basis": {
+              "enum": [
+                "legal-minimum",
+                "working-figure"
+              ],
+              "description": "legal-minimum if the document sets it as a requirement. working-figure if it is advice or somebody's choice."
+            }
+          }
+        }
+      }
+    }
+  }
+}

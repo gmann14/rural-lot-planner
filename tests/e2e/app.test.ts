@@ -1,30 +1,51 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { dragItem, expect, openDemo, openTab, test } from "./helpers";
+import { DEMO_RESULT, dragItem, expect, expectResult, openDemo, openTab, test } from "./helpers";
 
-const verdict = (page: Page) => page.locator(".verdict strong");
+const finding = (page: Page, kind: string, text: string) => page.locator(`#to-look .finding.${kind}`, { hasText: text });
 
-test("the demo opens with its failures, and each one shows its source", async ({ page }) => {
+test("the demo opens showing all three results, each with its numbers and source", async ({ page }) => {
   await openDemo(page);
-  const first = page.locator("#to-look .finding.fail").first();
-  await expect(first).toContainText("Septic bed to Stream");
-  await expect(first).toContainText("Legal minimum");
-  await expect(first).toContainText("Section 4(1), Table 2");
-  await expect(first).toContainText("June 2022");
-  await expect(first.getByRole("link")).toHaveAttribute("href", /^https:\/\/novascotia\.ca\/.+\.pdf$/i);
-  await expect(page.locator("#to-look .finding.fail")).toHaveCount(3);
+  await expect(page.locator(".tally li")).toHaveText(["2 too close", "1 too close to call", "21 clear"]);
+  const short = finding(page, "fail", "Septic tank to Drilled well");
+  await expect(short).toContainText("12.91 m ± 0.2 m, needs 15 m");
+  await expect(short).toContainText("Legal minimum");
+  await expect(short).toContainText("Section 4(1), Table 2");
+  await expect(short).toContainText("June 2022");
+  await expect(short.getByRole("link")).toHaveAttribute("href", /^https:\/\/novascotia\.ca\/.+\.pdf$/i);
+  const open = finding(page, "undecided", "Septic bed to Stream");
+  await expect(open).toContainText("29.70 m against a minimum of 30 m, but only good to 1.6 m");
+  await expect(open).toContainText("Measure where Stream is on site, or move Septic bed 1.9 m further away");
+  await expect(open).toContainText("Stream traced by eye 1 m, photo fit 0.41 m");
+});
+
+test("a better figure for the stream turns too close to call into an answer", async ({ page }) => {
+  await openDemo(page);
+  await page.locator("#item-stream").click();
+  await page.getByLabel("How its position is known").selectOption("typed");
+  await expect(page.locator("#blind summary")).toContainText("waiting for an accuracy");
+  await expectResult(page, /^2 too close, \d+ too close to call/);
+  await page.getByLabel("Good to (m)", { exact: true }).fill("0.1");
+  await page.getByLabel("Good to (m)", { exact: true }).press("Enter");
+  await expectResult(page, "3 too close, 21 clear");
+  await expect(finding(page, "fail", "Septic bed to Stream")).toContainText("29.70 m ± 0.2 m, needs 30 m");
+  // Dragging it ends the claim that it was measured.
+  await page.locator("#map").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".message")).toContainText("its accuracy is now unknown");
+  await expect(page.getByLabel("How its position is known")).toHaveValue("unknown");
 });
 
 test("dragging changes the checks, and undo takes back the whole drag", async ({ page }) => {
   await openDemo(page);
-  await dragItem(page, "bed", -10, -200);
-  await expect(page.locator("#to-look .finding.fail", { hasText: "Septic bed to Stream" })).toHaveCount(1);
+  await dragItem(page, "bed", 40, -60);
+  await expect(finding(page, "fail", "Septic bed to Stream")).toHaveCount(1);
   await dragItem(page, "bed", -170, 0);
-  await expect(page.locator("#to-look .finding.fail", { hasText: "Septic bed to Stream" })).toHaveCount(0);
+  await expect(page.locator("#to-look .finding", { hasText: "Septic bed to Stream" })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
-  await expect(page.locator("#to-look .finding.fail", { hasText: "Septic bed to Stream" })).toContainText("21.71");
+  await expect(finding(page, "undecided", "Septic bed to Stream")).toContainText("29.70");
 });
 
 test("hiding every layer changes the picture but not the checks", async ({ page }) => {
@@ -67,6 +88,15 @@ test("a value typed just before a button is pressed is kept, and the press still
   await page.getByRole("button", { name: "Turn 90°" }).click();
   await expect(page.getByLabel("East (m)")).toHaveValue("44");
   await expect(page.getByLabel("Turn (°)")).toHaveValue("92.4");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  // Enter keeps the value too, as one step.
+  await page.getByLabel("East (m)").fill("45");
+  await page.getByLabel("East (m)").press("Enter");
+  await expect(page.getByLabel("East (m)")).toHaveValue("45");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 });
 
 test("a building that crosses the inside corner of the lot fails", async ({ page }) => {
@@ -98,10 +128,61 @@ test("a lot can be entered from scratch by pasting its calls", async ({ page }) 
   await openTab(page, "Layout");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator(".items button")).toHaveCount(1);
+  // A new lot belongs to no region until one is chosen, and the page says so everywhere.
+  await expectResult(page, "No rules are being checked");
+  await expect(page.locator(".verdict")).toContainText("Drawing and measuring still work");
+  await openTab(page, "Compare");
+  await expect(page.locator(".compare")).toContainText("No rules are being checked");
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  await expect(page.locator("#print .sheet")).toContainText("No rules are being checked");
+  await expect(page.locator("#print .check-list")).toContainText("No rules are being checked");
+  await openTab(page, "Layout");
+  await page.getByLabel("East (m)").fill("0");
+  await page.getByLabel("East (m)").press("Enter");
+  await expectResult(page, "1 clash. No rules are being checked");
   await page.getByRole("button", { name: "Undo" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(verdict(page)).toHaveText("3 checks fail");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expectResult(page, DEMO_RESULT);
+});
+
+test("rules start when a region is chosen, and wait for the accuracy of the lot lines", async ({ page }) => {
+  await openDemo(page);
+  await openTab(page, "Print and files");
+  await page.getByRole("button", { name: "Start an empty lot" }).click();
+  await page.getByRole("textbox", { name: /One side per line/ }).fill("N 0-00 E 60\nN 90-00 E 80\nS 0-00 E 60\nS 90-00 W 80");
+  await page.getByRole("button", { name: "Use these calls" }).click();
+  await openTab(page, "Layout");
+  await page.getByRole("combobox", { name: "What", exact: true }).selectOption("septic-bed");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Choose rules" }).click();
+  await page.getByLabel("Region").selectOption({ label: "Nova Scotia, Canada: Nova Scotia septic clearances" });
+  await page.getByRole("button", { name: "Check these rules" }).click();
+  await expect(page.locator(".pack")).toContainText("Nova Scotia septic clearances");
+  await openTab(page, "Layout");
+  await expectResult(page, "1 too close to call");
+  await page.getByRole("button", { name: "Say how accurate" }).click();
+  await expect(page.getByLabel("How the lot lines are known")).toBeFocused();
+  await page.getByLabel("How the lot lines are known").selectOption("survey");
+  await page.getByLabel("Good to (m)", { exact: true }).fill("0.05");
+  await page.getByLabel("Good to (m)", { exact: true }).press("Enter");
+  await expectResult(page, "1 clear");
+});
+
+test("feet change the scales and the readings, and the rule keeps the document's own unit", async ({ page }) => {
+  await openDemo(page);
+  await openTab(page, "Lot");
+  await page.getByRole("radio", { name: "Feet" }).check();
+  await openTab(page, "Layout");
+  await expect(finding(page, "fail", "Septic tank to Drilled well")).toContainText("needs 15 m (49.2 ft)");
+  await openTab(page, "Print and files");
+  await expect(page.getByLabel("Scale")).toContainText("1 in = 100 ft (1:1200)");
+  await expect(page.locator(".preview")).toContainText(/\d+ ft/);
+  await page.waitForTimeout(700);
+  await page.reload();
+  await page.locator("#tab-print").click();
+  await expect(page.getByLabel("Scale")).toContainText("1 in =");
 });
 
 test("a bad line in the pasted calls is named and nothing changes", async ({ page }) => {
@@ -204,11 +285,11 @@ test("comparing layouts shows each result, and choosing one opens it", async ({ 
   await openDemo(page);
   await openTab(page, "Compare");
   const row = page.locator(".compare tbody tr").first();
-  await expect(row).toContainText("3 checks fail");
-  await expect(row).toContainText("Every check passes");
-  await expect(row).toContainText("1 warning");
+  await expect(row.locator("td").nth(0)).toHaveText("2 too close1 too close to call21 clear");
+  await expect(row.locator("td").nth(1)).toHaveText("24 clear");
+  await expect(row.locator("td").nth(2)).toHaveText("1 clash1 too close to call23 clear");
   await page.getByRole("button", { name: "House at the back" }).click();
-  await expect(verdict(page)).toHaveText("Every check passes");
+  await expectResult(page, "24 clear");
 });
 
 for (const [width, height] of [[1280, 800], [390, 844], [320, 640]] as const) {

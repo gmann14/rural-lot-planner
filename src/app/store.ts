@@ -1,9 +1,10 @@
 /** The open project, undo, and saving to this browser. */
-import type { Item } from "../lib/catalogue";
+import { afterHandMove, type SiteErrors } from "../lib/accuracy";
+import { accuracyOf, type Item } from "../lib/catalogue";
 import { checkLayout, type CheckResult, type Lot } from "../lib/check";
 import type { Pt } from "../lib/geometry";
 import type { PhotoFit } from "../lib/photo";
-import { currentLayout, lotTraverse, parseProject, projectFit, projectLot, type Project } from "../lib/project";
+import { currentLayout, lotTraverse, parseProject, projectFit, projectLot, siteErrors, type Project } from "../lib/project";
 import type { Traverse } from "../lib/survey";
 
 export type Tab = "layout" | "compare" | "lot" | "photo" | "rules" | "print";
@@ -19,8 +20,6 @@ export interface View {
   /** What the next click on the photo marks: a corner number, or another place with known coordinates. */
   aligning: number | { name: string; ground: Pt } | null;
   message: { text: string; bad: boolean } | null;
-  paper: string;
-  scale: number | null;
   printPhoto: boolean;
 }
 
@@ -29,6 +28,7 @@ export interface Derived {
   readonly lot: Lot;
   readonly items: readonly Item[];
   readonly fit: PhotoFit | null;
+  readonly errors: SiteErrors;
   readonly check: CheckResult;
 }
 
@@ -40,7 +40,7 @@ let gesture: string | null = null;
 let listener: () => void = () => {};
 
 export const view: View = {
-  tab: "layout", selected: null, hidden: new Set(), drawing: null, aligning: null, message: null, paper: "letter", scale: null, printPhoto: false,
+  tab: "layout", selected: null, hidden: new Set(), drawing: null, aligning: null, message: null, printPhoto: false,
 };
 
 export const getProject = (): Project => project;
@@ -52,7 +52,9 @@ function derive(p: Project): Derived {
   const traverse = lotTraverse(p);
   const lot = projectLot(p, traverse);
   const items = [...p.existing, ...(currentLayout(p)?.items ?? [])];
-  return { traverse, lot, items, fit: projectFit(p, traverse.corners), check: checkLayout(lot, items, p.packs, p.margin) };
+  const fit = projectFit(p, traverse.corners);
+  const errors = siteErrors(p, fit);
+  return { traverse, lot, items, fit, errors, check: checkLayout(lot, items, p.packs, errors) };
 }
 
 function set(p: Project): void {
@@ -124,6 +126,15 @@ export function mapItems(p: Project, fn: (items: readonly Item[], existing: bool
 
 export function changeItem(id: string, fn: (i: Item) => Item, name: string | null = null): void {
   change((p) => mapItems(p, (items) => (items.some((i) => i.id === id) ? items.map((i) => (i.id === id ? fn(i) : i)) : items)), name);
+}
+
+/** A change made by dragging or nudging on the map, which ends any claim that the position was measured. */
+export function moveByHand(id: string, fn: (i: Item) => Item, name: string): void {
+  const item = derived.items.find((i) => i.id === id);
+  if (!item) return;
+  const was = accuracyOf(item), now = afterHandMove(was);
+  if (was !== now) view.message = { text: `${item.name} was moved by hand, so its accuracy is now unknown. Undo puts it back.`, bad: false };
+  changeItem(id, (i) => ({ ...fn(i), accuracy: now }), name);
 }
 
 let counter = 0;

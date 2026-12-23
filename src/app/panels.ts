@@ -1,19 +1,21 @@
 /** The controls beside the map. Each tab is rebuilt from the project after every change. */
-import { KINDS, kindOf, LOT_TAG_NAMES, TAG_NAMES, type Group, type Item } from "../lib/catalogue";
+import { accuracyParts, PLANNED, UNKNOWN, type Accuracy, type PlacedBy } from "../lib/accuracy";
+import { accuracyOf, KINDS, kindOf, LOT_TAG_NAMES, TAG_NAMES, type Group, type Item } from "../lib/catalogue";
 import { compareLayouts, type CheckResult, type Finding } from "../lib/check";
 import { demoProject } from "../lib/demo";
 import { bounds, type Pt } from "../lib/geometry";
 import { currentLayout, emptyProject, type LotCall, type Project } from "../lib/project";
-import { parseRulePack, ruleTitle, tagName, type Rule, type RulePack, type Source } from "../lib/rules";
-import { layOutSheet, PAPERS, SCALES } from "../lib/sheet";
+import { parseRulePack, ruleTitle, tagName, type Rule, type RulePack } from "../lib/rules";
+import { layOutSheet, PAPERS, scaleName, SCALES } from "../lib/sheet";
 import { formatBearing, parseBearing, parseCalls } from "../lib/survey";
-import { formatArea, formatLength, formatMeasured, formatMinimum, formatSmallArea, fromUnits, toUnits } from "../lib/units";
+import { formatArea, formatError, formatLength, formatMeasured, formatMinimum, formatSmallArea, formatWhole, fromUnits, toUnits } from "../lib/units";
+import { closureText, errorText, findingText, lacksAccuracy, resultWord, settleText, sourceText, summarise, tally } from "../lib/words";
 import { addKind, download, duplicateItem, fileName, openPhoto, openProjectFile } from "./actions";
 import { h, s } from "./dom";
 import { drawItem, pathData, tidyTurn } from "./draw";
 import { buildPlanSheet } from "./print";
 import { canRedo, canUndo, change, changeItem, getDerived, getProject, isExisting, LAYERS, mapItems, newId, redo, removeItem, say, show, undo, view, type Tab } from "./store";
-import { STANDARD_PACKS } from "./packs";
+import { demoPack, SHIPPED_PACKS } from "./packs";
 
 type Node_ = HTMLElement | null;
 
@@ -79,40 +81,71 @@ function fileButton(id: string, text: string, accept: string, open: (f: File) =>
 
 // ---- Findings
 
-const MARK = { fail: "✕", warn: "!", close: "≈", ok: "✓" } as const;
-const WORD = { fail: "Fail", warn: "Warning", close: "Close", ok: "Passes" } as const;
+const MARK = { fail: "✕", warn: "!", undecided: "?", ok: "✓" } as const;
 
-function sourceLine(source: Source): HTMLElement {
-  const legal = source.basis === "legal-minimum";
-  const where = [source.document, source.section, source.date].filter(Boolean).join(", ");
+function sourceLine(r: Rule, full = false): HTMLElement {
+  const legal = r.source.basis === "legal-minimum", where = sourceText(r);
   return h("p", { class: "source" }, h("b", { class: legal ? "legal" : "working" }, legal ? "Legal minimum" : "Working figure"), " ",
-    source.url ? h("a", { href: source.url, target: "_blank", rel: "noopener noreferrer" }, where) : where);
+    r.source.url ? h("a", { href: r.source.url, target: "_blank", rel: "noopener noreferrer" }, where) : where,
+    full && r.source.checkedOn ? `. Last checked ${r.source.checkedOn}.` : null);
 }
 
 /** Keeps a number and its unit on one line. */
 const together = (text: string): string => text.replace(/(\d) (m|ft|in)\b/g, "$1\u00a0$2");
 
-export function findingText(f: Finding): string {
-  if (f.type !== "rule") return `${f.itemName} ${f.verb} ${f.otherName}${f.why ? `. ${f.why}` : ""}`;
-  const u = units();
-  const measured = together(formatMeasured(f.link.distance, u)), min = together(formatMinimum(f.rule.minDistance, u));
-  if (f.status === "close") return `${f.itemName} to ${f.otherName}: ${measured}. The minimum is ${min}, so measure it on the ground.`;
-  return f.status === "ok" ? `${f.itemName} to ${f.otherName}: ${measured}, minimum ${min}` : `${f.itemName} to ${f.otherName}: ${measured}, needs ${min}`;
-}
-
 function finding(f: Finding, i: number): HTMLElement {
+  const u = units(), settle = f.type === "rule" ? settleText(f, u) : "";
   return h("li", { class: `finding ${f.status}` },
     h("span", { class: "mark", "aria-hidden": "true" }, MARK[f.status]),
     h("div", {},
-      h("button", { id: `finding-${i}`, type: "button", class: "plain", onclick: () => show({ selected: f.itemId }) }, h("span", { class: "offscreen" }, `${WORD[f.status]}: `), findingText(f)),
-      f.type === "rule" ? sourceLine(f.rule.source) : null,
+      h("button", { id: `finding-${i}`, type: "button", class: "plain", onclick: () => show({ selected: f.itemId }) }, h("span", { class: "offscreen" }, `${resultWord(f)}: `), together(findingText(f, u))),
+      settle ? h("p", { class: "settle" }, together(settle)) : null,
+      f.type === "rule" && f.status === "undecided" ? h("p", { class: "source" }, together(errorText(f, u))) : null,
+      f.type === "rule" ? sourceLine(f.rule) : null,
       f.type === "rule" && f.rule.note && f.status !== "ok" ? h("p", { class: "source" }, f.rule.note) : null));
 }
 
-export function verdict(c: CheckResult): string {
-  if (!c.findings.length) return "Nothing to check yet";
-  const parts = [c.fails ? (c.fails === 1 ? "1 check fails" : `${c.fails} checks fail`) : "", c.warns ? lines(c.warns, "warning") : "", c.close ? `${c.close} close` : ""].filter(Boolean);
-  return parts.length ? parts.join(", ") : "Every check passes";
+/** The three results side by side, each with its own count. */
+function verdict(c: CheckResult): HTMLElement {
+  const clashes = c.clashes ? h("p", { class: `clashes ${c.findings.some((f) => f.type !== "rule" && f.status === "fail") ? "fail" : "warn"}` }, lines(c.clashes, "clash", "clashes")) : null;
+  if (!c.rules) {
+    return h("div", { class: "verdict none" }, clashes, h("p", {}, h("strong", {}, "No rules are being checked.")),
+      h("p", {}, "Drawing and measuring still work, and so do warnings about things that overlap or cross the lot line."), button("go-rules", "Choose rules", () => show({ tab: "rules" })));
+  }
+  if (!c.findings.length) return h("div", { class: "verdict none" }, h("p", {}, h("strong", {}, "Nothing to check yet")));
+  return h("div", { class: "verdict" }, clashes, h("ul", { class: "tally", "aria-label": "Results" }, ...tally(c).map((t) => h("li", { class: t.n ? t.status : "zero" }, h("strong", {}, String(t.n)), ` ${t.text}`))));
+}
+
+// ---- Accuracy
+
+const HOW: readonly (readonly [PlacedBy, string])[] = [["planned", "Planned, not there yet"], ["survey", "From the survey"], ["photo", "Traced on the photo"], ["typed", "Measured or typed in"], ["unknown", "Not known"]];
+
+/** Asks how a position was found and how far out it could be. */
+function accuracyFields(id: string, label: string, a: Accuracy, choices: readonly PlacedBy[], set: (a: Accuracy) => void): HTMLElement {
+  const own = a.placed !== "unknown" && a.placed !== "planned";
+  return h("div", { class: "fields sure" },
+    h("label", { class: "field" }, h("span", {}, label), h("select", {
+      id: `${id}-how`, value: a.placed,
+      onchange: (e: Event) => { const placed = choices.find((c) => c === valueOf(e)) ?? "unknown"; set(placed === "planned" ? PLANNED : placed === "unknown" ? UNKNOWN : { placed, metres: null }); },
+    }, ...HOW.filter(([k]) => choices.includes(k)).map(([k, name]) => h("option", { value: k }, name)))),
+    own ? h("label", { class: "field" }, h("span", {}, `${a.placed === "photo" ? "Tracing good to" : "Good to"} (${units()})`), h("input", {
+      id: `${id}-metres`, type: "number", inputmode: "decimal", step: "any", min: "0", placeholder: "unknown", value: a.metres === null ? "" : Number(toUnits(a.metres, units()).toFixed(2)),
+      onchange: (e: Event) => {
+        const t = valueOf(e).trim(), v = fromUnits(Number(t), units());
+        if (t && !(v >= 0 && v <= 1000)) say("The accuracy needs a number of zero or more, or nothing if it is not known.", true);
+        else set({ ...a, metres: t ? v : null });
+      },
+    })) : null);
+}
+
+function itemAccuracy(i: Item): HTMLElement {
+  const a = accuracyOf(i), { errors } = getDerived(), u = units();
+  const total = accuracyParts(a, errors).metres;
+  const hint = a.placed === "planned" ? `It goes where you draw it, set out on site to within ${formatError(errors.setOut, u)}. Change that on the Lot tab.`
+    : a.placed === "photo" && errors.photoFit === null ? "The photo's fit has not been tested, so this is unknown. Mark at least three points on the Photo tab."
+      : total === null ? "Until this is known, checks against it are too close to call."
+        : a.placed === "photo" ? `With the photo's worst miss of ${formatError(errors.photoFit, u)} added, it is good to ${formatError(total, u)}.` : null;
+  return h("div", {}, accuracyFields("sel-sure", "How its position is known", a, HOW.map(([k]) => k), (accuracy) => changeItem(i.id, (q) => ({ ...q, accuracy }))), hint ? h("p", { class: "hint" }, together(hint)) : null);
 }
 
 // ---- Layout tab
@@ -122,9 +155,8 @@ function layoutTab(): Node_[] {
   const { items, check, traverse } = getDerived();
   const cur = currentLayout(p);
   const sel = items.find((i) => i.id === view.selected);
-  const open = check.findings.filter((f) => f.status !== "ok");
+  const open = check.findings.filter((f) => f.status !== "ok" && !lacksAccuracy(f)), blind = check.findings.filter(lacksAccuracy);
   const mine = sel ? check.findings.filter((f) => f.itemId === sel.id || f.otherId === sel.id) : [];
-  const tone = check.fails ? "fail" : check.warns ? "warn" : check.findings.length ? "ok" : "";
   return [
     h("div", { class: "row" },
       h("label", { class: "field grow" }, h("span", {}, "Layout"),
@@ -136,9 +168,12 @@ function layoutTab(): Node_[] {
       }),
       button("layout-new", "New", () => { const id = newId("layout"); change((q) => ({ ...q, layouts: [...q.layouts, { id, name: `Layout ${q.layouts.length + 1}`, items: [] }], current: id })); })),
     traverse.corners.length < 3 ? h("p", { class: "empty" }, "Start with the lot: enter the calls from your survey plan. ", button("go-lot", "Enter the lot", () => show({ tab: "lot" }), { class: "primary" })) : null,
-    h("div", { class: `verdict ${tone}` }, h("strong", {}, verdict(check)), h("span", {}, `${lines(check.findings.length, "check")} on this layout`)),
+    verdict(check),
+    p.lotAccuracy.metres === null && check.rules && traverse.corners.length > 2 ? h("p", { class: "message" }, "Nobody has said how accurate the lot lines are, so no distance to them can be called.", button("go-lot-sure", "Say how accurate", () => { show({ tab: "lot" }); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("lot-sure-how")?.focus())); })) : null,
     sel ? editor(sel, mine) : null,
     open.length ? h("section", { id: "to-look" }, h("h2", {}, sel ? "Everything to look at" : "To look at"), h("ul", { class: "findings" }, ...open.map(finding))) : null,
+    blind.length ? h("details", { id: "blind", open: detailsOpen.has("blind"), ontoggle: remember }, h("summary", {}, `${lines(blind.length, "check")} waiting for an accuracy`),
+      h("ul", { class: "findings" }, ...blind.map((f, n) => finding(f, 2000 + n)))) : null,
     adder(),
     itemList("On this layout", cur?.items ?? [], check, "Nothing placed yet. Add a house, a well or a septic bed above."),
     itemList("On the ground now, in every layout", p.existing, check, "Nothing yet. Tick the box above to add a stream, a tree or a building that is already there."),
@@ -205,10 +240,10 @@ const sizeText = (i: Item): string => {
 function itemList(title: string, items: readonly Item[], check: CheckResult, empty: string): HTMLElement {
   return h("section", {}, h("h2", {}, title),
     items.length ? h("ul", { class: "items" }, ...items.map((i) => {
-      const worst = check.findings.find((f) => f.itemId === i.id && f.status !== "ok")?.status ?? "ok";
+      const found = check.findings.find((f) => f.itemId === i.id && f.status !== "ok" && !lacksAccuracy(f)), worst = found?.status ?? "ok";
       return h("li", {}, h("button", { id: `item-${i.id}`, type: "button", "aria-pressed": i.id === view.selected ? "true" : "false", onclick: () => show({ selected: i.id === view.selected ? null : i.id }) },
         h("span", { class: `mark ${worst}`, "aria-hidden": "true" }, worst === "ok" ? "" : MARK[worst]),
-        h("span", { class: "grow" }, i.name, worst !== "ok" ? h("span", { class: "offscreen" }, `, ${WORD[worst].toLowerCase()}`) : null), h("span", { class: "size" }, sizeText(i))));
+        h("span", { class: "grow" }, i.name, worst !== "ok" ? h("span", { class: "offscreen" }, `, ${found ? resultWord(found).toLowerCase() : ""}`) : null), h("span", { class: "size" }, sizeText(i))));
     })) : h("p", { class: "hint" }, empty));
 }
 
@@ -225,6 +260,7 @@ function editor(i: Item, mine: readonly Finding[]): HTMLElement {
     h("div", { class: "row" }, h("label", { class: "field grow" }, h("span", {}, kind?.name ?? "Name"), h("input", { id: "sel-name", value: i.name, maxlength: 120, onchange: (e: Event) => { const name = valueOf(e).trim(); if (name) set((q) => ({ ...q, name })); } })),
       button("sel-close", "Close", () => show({ selected: null }))),
     h("div", { class: "fields" }, ...size, ...place),
+    itemAccuracy(i),
     ...(kind?.flags ?? []).map((f) => h("label", { class: "tick" }, h("input", { id: `flag-${f.id}`, type: "checkbox", checked: i.flags[f.id] ?? f.initial, onchange: (e: Event) => { const on = checkedOf(e); set((q) => ({ ...q, flags: { ...q.flags, [f.id]: on } })); } }), f.label)),
     i.form === "rect" ? h("div", { class: "row" }, button("square", "Square to the nearest lot line", () => squareUp(i)), button("quarter", "Turn 90°", () => set((q) => (q.form === "rect" ? { ...q, rotation: tidyTurn(q.rotation + 90) } : q)))) : null,
     i.form === "path" || i.form === "area" ? pointTable(i) : null,
@@ -233,7 +269,7 @@ function editor(i: Item, mine: readonly Finding[]): HTMLElement {
       button("sel-remove", "Remove", () => removeItem(i.id)),
       button("sel-move", isExisting(i.id) ? "Only on this layout" : "On every layout", () => { const e = isExisting(i.id); change((p) => mapItems(p, (items, ex) => (ex === e ? items.filter((q) => q.id !== i.id) : [...items, i]))); view.selected = i.id; show({}); })),
     h("details", { id: "sel-checks", open: detailsOpen.has("sel-checks"), ontoggle: remember }, h("summary", {}, `All ${lines(mine.length, "check")} for ${i.name}`),
-      mine.length ? h("ul", { class: "findings" }, ...mine.map((f, n) => finding(f, 1000 + n))) : h("p", { class: "hint" }, "No rule in your rule packs applies to this.")));
+      mine.length ? h("ul", { class: "findings" }, ...mine.map((f, n) => finding(f, 1000 + n))) : h("p", { class: "hint" }, getDerived().check.rules ? "None of your rules applies to this." : "No rules are being checked.")));
 }
 
 function squareUp(i: Item): void {
@@ -272,8 +308,8 @@ function pointTable(i: Extract<Item, { points: readonly Pt[] }>): HTMLElement {
 
 function compareTab(): Node_[] {
   const p = getProject();
-  const { lot, traverse } = getDerived();
-  const c = compareLayouts(lot, p.existing, p.layouts, p.packs, p.margin);
+  const { lot, traverse, errors } = getDerived();
+  const c = compareLayouts(lot, p.existing, p.layouts, p.packs, errors);
   const use = (id: string): void => { view.tab = "layout"; change((q) => ({ ...q, current: id })); show({}); };
   const row = (name: string, cells: string[]): HTMLElement => h("tr", {}, h("th", { scope: "row" }, name), ...cells.map((t) => h("td", {}, t)));
   return [
@@ -284,13 +320,13 @@ function compareTab(): Node_[] {
           thumbnail(traverse.corners, [...p.existing, ...(p.layouts[i]?.items ?? [])]),
           button(`use-${l.id}`, l.name, () => use(l.id), { class: "plain", "aria-current": l.id === p.current ? "true" : undefined }))))),
         h("tbody", {},
-          h("tr", {}, h("th", { scope: "row" }, "Result"), ...c.layouts.map((l) => h("td", { class: `cell ${l.result.fails ? "fail" : l.result.warns ? "warn" : "ok"}` }, verdict(l.result)))),
+          h("tr", {}, h("th", { scope: "row" }, "Result"), ...c.layouts.map((l) => h("td", { class: `cell ${l.result.rules ? (l.result.worst ?? "") : ""}` }, ...summarise(l.result).split(", ").map((x) => h("div", {}, x))))),
           row("Buildings", c.layouts.map((l) => formatSmallArea(l.builtArea, p.units))),
           row("Share of lot built on", c.layouts.map((l) => `${(l.coverage * 100).toFixed(1)}%`)),
           row("Driveway", c.layouts.map((l) => formatLength(l.drivewayLength, p.units, 0))),
-          c.rows.length ? h("tr", { class: "split" }, h("th", { colspan: String(c.layouts.length + 1), scope: "colgroup" }, "Shortest distance under each rule")) : null,
-          ...c.rows.map((r) => h("tr", {}, h("th", { scope: "row" }, ruleTitle(r.rule), h("small", {}, `${r.rule.source.basis === "legal-minimum" ? "Legal minimum" : "Working figure"} ${together(formatMinimum(r.rule.minDistance, p.units))}`)),
-            ...r.cells.map((f) => (f ? h("td", { class: `cell ${f.status}` }, h("span", { class: "offscreen" }, `${WORD[f.status]}: `), f.status === "ok" ? "" : `${MARK[f.status]} `, formatMeasured(f.link.distance, p.units)) : h("td", { class: "none" }, "none")))))))),
+          c.rows.length ? h("tr", { class: "split" }, h("th", { colspan: String(c.layouts.length + 1), scope: "colgroup" }, "Most serious result under each rule")) : null,
+          ...c.rows.map((r) => h("tr", {}, h("th", { scope: "row" }, ruleTitle(r.rule), h("small", {}, `${r.rule.source.basis === "legal-minimum" ? "Legal minimum" : "Working figure"} ${together(formatMinimum(r.rule, p.units))}`)),
+            ...r.cells.map((f) => (f ? h("td", { class: `cell ${f.status}` }, h("span", { class: "offscreen" }, `${resultWord(f)}: `), f.status === "ok" ? "" : `${MARK[f.status]} `, together(formatMeasured(f.link.distance, p.units)), h("small", {}, f.error.metres === null ? "accuracy unknown" : `± ${together(formatError(f.error.metres, p.units))}`)) : h("td", { class: "none" }, "none")))))))),
     h("p", { class: "hint" }, "Choose a layout's name to open it. To try a variation, copy a layout on the Layout tab and change the copy."),
   ];
 }
@@ -315,6 +351,7 @@ function lotTab(): Node_[] {
   const setCall = (n: number, patch: Partial<LotCall>): void => change((q) => ({ ...q, calls: q.calls.map((c, i) => (i === n ? { ...c, ...patch } : c)) }));
   return [
     h("p", { class: "lead" }, "Copy the bearing and distance of each side from the survey plan, in order around the lot."),
+    h("div", { class: "checks", role: "radiogroup", "aria-label": "Units" }, ...([["m", "Metres"], ["ft", "Feet"]] as const).map(([u, name]) => h("label", {}, h("input", { id: `units-${u}`, type: "radio", name: "units", checked: p.units === u, onchange: () => change((q) => ({ ...q, units: u, scale: null })) }), name))),
     p.calls.length ? h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Survey calls" }, h("table", { class: "grid-table calls" },
       h("thead", {}, h("tr", {}, ...["Side", "Bearing", `Distance (${p.units})`, "Downhill", ""].map((x) => h("th", { scope: "col" }, x || h("span", { class: "offscreen" }, "Remove"))))),
       h("tbody", {}, ...p.calls.map((c, n) => h("tr", {},
@@ -325,12 +362,16 @@ function lotTab(): Node_[] {
         h("td", {}, button(`call-${n}-drop`, "−", () => change((q) => ({ ...q, calls: q.calls.filter((_, i) => i !== n) })), { "aria-label": `Remove side ${n + 1}` }))))))) : null,
     h("div", { class: "row" }, button("call-add", "Add a side", () => change((q) => ({ ...q, calls: [...q.calls, { bearing: ((q.calls.at(-1)?.bearing ?? 270) + 90) % 360, distance: 30, name: "", downslope: false }] })))),
     p.calls.length ? h("dl", { class: "facts" },
-      h("div", {}, h("dt", {}, "Closure error"), h("dd", {}, p.calls.length > 2 ? `${(t.closure.distance * 1000).toFixed(t.closure.distance < 0.01 ? 1 : 0)} mm` : "not closed yet")),
-      h("div", {}, h("dt", {}, "Precision"), h("dd", {}, p.calls.length < 3 ? "none yet" : Number.isFinite(t.precision) ? `1 in ${Math.round(t.precision).toLocaleString("en-CA")}` : "exact")),
+      h("div", {}, h("dt", {}, "Closure error"), h("dd", {}, p.calls.length > 2 ? closureText(t.closure.distance, p.units) : "not closed yet")),
+      h("div", {}, h("dt", {}, "Precision"), h("dd", {}, p.calls.length < 3 ? "none yet" : Number.isFinite(t.precision) ? `1 in ${formatWhole(t.precision)}` : "exact")),
       h("div", {}, h("dt", {}, "Area"), h("dd", {}, formatArea(t.area, p.units))),
       h("div", {}, h("dt", {}, "Around the edge"), h("dd", {}, formatLength(t.length, p.units)))) : null,
     t.problem && p.calls.length ? h("p", { class: "message bad" }, t.problem) : null,
     p.calls.length > 2 ? h("p", { class: "hint" }, "The closure error is how far the last call lands from the first corner. It is shared along the sides in proportion to length. Check the area against the one on your plan.") : null,
+    p.calls.length > 2 ? h("section", {}, h("h2", {}, "How sure the lines are"),
+      accuracyFields("lot-sure", "How the lot lines are known", p.lotAccuracy, ["survey", "typed", "unknown"], (lotAccuracy) => change((q) => ({ ...q, lotAccuracy }))),
+      h("p", { class: "hint" }, "This is how far the real corner marks could be from where the plan puts them. The closure error tests only the arithmetic. Look for an accuracy on the plan, or ask the surveyor."),
+      lengthField("set-out", "Planned things can be set out to within", p.setOut, (setOut) => change((q) => ({ ...q, setOut })), 0)) : null,
     h("details", { id: "paste", open: detailsOpen.has("paste") || !p.calls.length, ontoggle: remember }, h("summary", {}, "Paste a list of calls"),
       h("label", { class: "field" }, h("span", {}, `One side per line: bearing, then distance in ${p.units === "ft" ? "feet" : "metres"}`),
         h("textarea", { id: "paste-text", rows: 5, spellcheck: "false", placeholder: "N 45°30'15\" E  60.25\nS 44-29-45 E  82.10" })),
@@ -342,6 +383,8 @@ function lotTab(): Node_[] {
         else { if (el instanceof HTMLTextAreaElement) el.value = ""; change((q) => ({ ...q, calls: r.calls.map((c) => ({ ...c, name: "", downslope: false })) })); view.message = null; fitMap(); }
       }, { class: "primary" })),
     h("p", { class: "hint" }, "For a curved side, use the chord: the straight line between its ends. Tick a side as downhill if water runs off the lot across it."),
+    h("label", { class: "field" }, h("span", {}, "North or map grid the bearings are from, if the plan says"), h("input", { id: "grid", value: p.grid, maxlength: 120, onchange: (e: Event) => { const grid = valueOf(e).trim(); change((q) => ({ ...q, grid })); } })),
+    h("p", { class: "hint" }, "This is printed on the sheet. The lot is drawn from the plan's own bearings, and nothing is converted between map grids."),
   ];
 }
 
@@ -410,20 +453,25 @@ const OWN = "my-figures";
 
 function rulesTab(): Node_[] {
   const p = getProject();
-  const missing = STANDARD_PACKS.filter((s_) => !p.packs.some((q) => q.id === s_.id));
+  const free = SHIPPED_PACKS.filter((q) => !p.packs.some((r) => r.id === q.id));
+  const first = free.find((q) => q.id === packChoice) ?? free[0];
   return [
     h("p", { class: "lead" }, "Every distance checked here says where it comes from. A legal minimum comes from a published document. A working figure is a number somebody chose."),
+    getDerived().check.rules ? null : h("div", { class: "verdict none" }, h("p", {}, h("strong", {}, "No rules are being checked.")), h("p", {}, "Drawing and measuring still work. Choose a region, open a rule pack, or add a rule of your own.")),
     ...p.packs.map(packSection),
-    ...missing.map((q) => h("p", { class: "row" }, button(`pack-add-${q.id}`, `Add ${q.name}`, () => change((o) => ({ ...o, packs: [...o.packs, q] }))))),
+    h("section", {}, h("h2", {}, "Rules for a region"),
+      first ? h("div", { class: "row" },
+        h("label", { class: "field grow" }, h("span", {}, "Region"), h("select", { id: "region", value: first.id, onchange: (e: Event) => { packChoice = valueOf(e); show({}); } }, ...free.map((q) => h("option", { value: q.id }, `${q.place}: ${q.name}`)))),
+        button("region-add", "Check these rules", () => change((o) => ({ ...o, packs: [...o.packs, first] })), { class: "primary" }))
+        : h("p", {}, "You are using every pack that comes with this page."),
+      h("p", { class: "hint" }, "Only regions somebody has added are listed. For anywhere else, look up the distances yourself and add them below, or write a rule pack. The project's CONTRIBUTING page shows how.")),
     ownRule(),
     h("section", {}, h("h2", {}, "Rule pack files"),
       h("p", { class: "hint" }, "A rule pack is a small text file, so rules for another place can be written, shared and checked without changing this page."),
       h("div", { class: "row" }, fileButton("pack-open", "Open a rule pack", ".json,application/json", (f) => void openPack(f)))),
-    h("section", {}, h("h2", {}, "Measuring error"),
-      lengthField("margin", "Flag a pass that is closer than", p.margin, (margin) => change((q) => ({ ...q, margin })), 0),
-      h("p", { class: "hint" }, "A distance read off a photo can be out by this much. A pass by less is marked as close.")),
   ];
 }
+let packChoice = "";
 
 async function openPack(f: File): Promise<void> {
   let raw: unknown;
@@ -437,13 +485,13 @@ async function openPack(f: File): Promise<void> {
 function packSection(pack: RulePack): HTMLElement {
   const u = units();
   return h("section", { class: "pack" }, h("h2", {}, pack.name),
-    h("p", { class: "hint" }, [pack.place, pack.checkedOn ? `read ${pack.checkedOn}` : ""].filter(Boolean).join(", ")),
+    pack.place ? h("p", { class: "hint" }, pack.place) : null,
     pack.about ? h("p", {}, pack.about) : null,
     h("details", { id: `rules-${pack.id}`, open: detailsOpen.has(`rules-${pack.id}`), ontoggle: remember }, h("summary", {}, lines(pack.rules.length, "rule")),
       h("ul", { class: "rules" }, ...pack.rules.map((r, i) => h("li", {},
-        h("div", { class: "row" }, h("span", { class: "grow" }, ruleTitle(r)), h("b", {}, formatMinimum(r.minDistance, u)), h("span", { class: "level" }, r.level === "fail" ? "fail" : "warning"),
+        h("div", { class: "row" }, h("span", { class: "grow" }, ruleTitle(r)), h("b", {}, together(formatMinimum(r, u))), h("span", { class: "level" }, r.level === "fail" ? "fail" : "warning"),
           pack.id === OWN ? button(`own-drop-${i}`, "−", () => change((p) => ({ ...p, packs: p.packs.map((q) => (q.id === OWN ? { ...q, rules: q.rules.filter((x) => x.id !== r.id) } : q)).filter((q) => q.id !== OWN || q.rules.length) })), { "aria-label": `Remove ${ruleTitle(r)}` }) : null),
-        sourceLine(r.source), r.note ? h("p", { class: "source" }, r.note) : null)))),
+        sourceLine(r, true), r.note ? h("p", { class: "source" }, r.note) : null)))),
     pack.notChecked.length ? h("details", { id: `not-${pack.id}`, open: detailsOpen.has(`not-${pack.id}`), ontoggle: remember }, h("summary", {}, `Not checked here (${pack.notChecked.length})`), h("ul", { class: "not-checked" }, ...pack.notChecked.map((t) => h("li", {}, t)))) : null,
     h("div", { class: "row" }, button(`pack-save-${pack.id}`, "Save as a file", () => download(`${pack.id}.rules.json`, JSON.stringify(pack, null, 2))),
       button(`pack-drop-${pack.id}`, "Stop using this pack", () => change((p) => ({ ...p, packs: p.packs.filter((q) => q.id !== pack.id) })))));
@@ -468,11 +516,10 @@ function ownRule(): HTMLElement {
 
 function addOwn(d: FormData): boolean {
   const t = (k: string): string => String(d.get(k) ?? "").trim();
-  const min = fromUnits(Number(t("min")), units());
-  const raw = { id: newId("rule"), appliesTo: [t("to")], measuredFrom: [t("from")], minDistance: Number(min.toFixed(4)), level: t("level"),
-    source: { document: t("document"), section: t("section"), date: t("date"), url: t("url") || null, basis: t("basis") } };
+  const raw = { id: newId("rule"), appliesTo: [t("to")], measuredFrom: [t("from")], minDistance: Number(t("min")), unit: units(), level: t("level"),
+    source: { document: t("document"), section: t("section"), date: t("date"), url: t("url") || null, checkedOn: new Date().toISOString().slice(0, 10), basis: t("basis") } };
   const old = getProject().packs.find((q) => q.id === OWN);
-  const r = parseRulePack({ id: OWN, name: "My figures", place: "", checkedOn: new Date().toISOString().slice(0, 10), about: "", notChecked: [], rules: [...(old?.rules ?? []), raw satisfies Record<keyof Omit<Rule, "note">, unknown>] });
+  const r = parseRulePack({ id: OWN, name: "My figures", place: "", region: null, about: "", notChecked: [], rules: [...(old?.rules ?? []), raw satisfies Record<keyof Omit<Rule, "note">, unknown>] });
   if (!r.ok) { say(`The rule was not added: ${r.errors.join(" ").replace(/Rule \d+: /g, "")}`, true); return false; }
   detailsOpen.add(`rules-${OWN}`);
   view.message = null;
@@ -485,30 +532,30 @@ function addOwn(d: FormData): boolean {
 function printTab(): Node_[] {
   const p = getProject();
   const { traverse } = getDerived();
-  const paper = PAPERS.find((q) => q.id === view.paper) ?? PAPERS[0];
-  const sheet = paper ? layOutSheet(traverse.corners, paper, view.scale ?? undefined) : null;
+  const paper = PAPERS.find((q) => q.id === p.paper) ?? PAPERS[0];
+  const sheet = paper ? layOutSheet(traverse.corners, paper, p.units, p.scale) : null;
+  const name = (x: number | undefined): string => (x === undefined ? "?" : scaleName(x, p.units));
+  const scales = p.scale === null || SCALES[p.units].includes(p.scale) ? SCALES[p.units] : [p.scale, ...SCALES[p.units]];
   const replace = (q: Project): void => { view.selected = null; view.hidden.clear(); change(() => q); fitMap(); };
   return [
     h("h2", {}, "Plan to scale"),
     sheet ? h("div", { class: "fields" },
-      h("label", { class: "field" }, h("span", {}, "Paper"), h("select", { id: "paper", value: view.paper, onchange: (e: Event) => show({ paper: valueOf(e) }) }, ...PAPERS.map((q) => h("option", { value: q.id }, q.name)))),
-      h("label", { class: "field" }, h("span", {}, "Scale"), h("select", { id: "scale", value: view.scale === null ? "" : String(view.scale), onchange: (e: Event) => show({ scale: valueOf(e) ? Number(valueOf(e)) : null }) },
-        h("option", { value: "" }, `Best fit, 1:${layOutSheet(traverse.corners, sheet.paper)?.scale ?? "?"}`), ...SCALES.map((x) => h("option", { value: String(x) }, `1:${x}`))))) : null,
+      h("label", { class: "field" }, h("span", {}, "Paper"), h("select", { id: "paper", value: p.paper, onchange: (e: Event) => { const id = valueOf(e); change((q) => ({ ...q, paper: id })); } }, ...PAPERS.map((q) => h("option", { value: q.id }, q.name)))),
+      h("label", { class: "field" }, h("span", {}, "Scale"), h("select", { id: "scale", value: p.scale === null ? "" : String(p.scale), onchange: (e: Event) => { const x = valueOf(e) ? Number(valueOf(e)) : null; change((q) => ({ ...q, scale: x })); } },
+        h("option", { value: "" }, `Best fit, ${name(layOutSheet(traverse.corners, sheet.paper, p.units)?.scale)}`), ...scales.map((x) => h("option", { value: String(x) }, name(x)))))) : null,
     p.photo && sheet ? h("label", { class: "tick" }, h("input", { id: "print-photo", type: "checkbox", checked: view.printPhoto, onchange: (e: Event) => show({ printPhoto: checkedOf(e) }) }), "Print the photo underneath") : null,
-    sheet && !sheet.fits ? h("p", { class: "message bad" }, `The lot does not fit on ${sheet.paper.name} paper at 1:${sheet.scale}. Choose a smaller scale or larger paper.`) : null,
+    sheet && !sheet.fits ? h("p", { class: "message bad" }, `The lot does not fit on ${sheet.paper.name} paper at ${name(sheet.scale)}. Choose a smaller scale or larger paper.`) : null,
     sheet ? h("div", { class: "preview", "aria-hidden": "true" }, buildPlanSheet(sheet)) : h("p", { class: "empty" }, "Enter the lot before you print it."),
-    sheet ? h("div", { class: "row" }, button("print-now", `Print at 1:${sheet.scale}`, () => window.print(), { class: "primary" })) : null,
+    sheet ? h("div", { class: "row" }, button("print-now", `Print at ${name(sheet.scale)}`, () => window.print(), { class: "primary" })) : null,
     sheet ? h("p", { class: "hint" }, "In the print window choose 100% or actual size, not \"fit to page\". Then lay a ruler on the printed scale bar to be sure.") : null,
     h("h2", {}, "Files"),
     h("p", { class: "hint" }, "Your work is kept in this browser only. Save a file to back it up or to open it on another computer. The file holds everything, including your photo."),
     h("div", { class: "row" }, button("file-save", "Save a file", () => download(fileName(p), JSON.stringify(p))), fileButton("file-open", "Open a file", ".json,application/json", (f) => { void openProjectFile(f).then((ok) => ok && fitMap()); })),
-    h("h2", {}, "Units"),
-    h("div", { class: "checks", role: "radiogroup", "aria-label": "Units" }, ...([["m", "Metres"], ["ft", "Feet"]] as const).map(([u, name]) => h("label", {}, h("input", { id: `units-${u}`, type: "radio", name: "units", checked: p.units === u, onchange: () => change((q) => ({ ...q, units: u })) }), name))),
     h("h2", {}, "Start again"),
     h("div", { class: "row" },
-      button("start-empty", "Start an empty lot", () => { view.tab = "lot"; replace(emptyProject(STANDARD_PACKS)); }),
-      button("start-demo", "Open the demo lot", () => { const std = STANDARD_PACKS[0]; if (std) { view.tab = "layout"; replace(demoProject(std)); } })),
-    h("p", { class: "hint" }, "Undo brings back what you had."),
+      button("start-empty", "Start an empty lot", () => { view.tab = "lot"; replace({ ...emptyProject(), units: p.units, paper: p.paper }); }),
+      button("start-demo", "Open the demo lot", () => { view.tab = "layout"; replace(demoProject(demoPack())); })),
+    h("p", { class: "hint" }, "An empty lot keeps your units and paper size, and starts with no rules. Undo brings back what you had."),
     h("p", { class: "disclaimer" }, "This is a planning sketch. It is not a survey, a septic design or a permit approval."),
   ];
 }

@@ -1,281 +1,256 @@
 {
-  "id": "ns-onsite-sewage-2022",
+  "$schema": "../../schema.json",
+  "id": "ca-ns-onsite-sewage-2022",
   "name": "Nova Scotia septic clearances",
   "place": "Nova Scotia, Canada",
-  "checkedOn": "2026-12-23",
+  "region": {
+    "country": "CA",
+    "subdivision": "NS",
+    "municipality": null
+  },
   "about": "Every horizontal distance in Table 2 of the provincial standard, June 2022. Section 4(2) measures from the nearest edge of the trench or the wall of the tank to the closest part of the other feature, and so does this page.",
   "rules": [
     {
       "id": "lot-line",
-      "appliesTo": [
-        "septic"
-      ],
-      "measuredFrom": [
-        "lot-line"
-      ],
+      "appliesTo": ["septic"],
+      "measuredFrom": ["lot-line"],
       "minDistance": 3,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: any part of the system to all lot boundaries",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "lot-line-downslope",
-      "appliesTo": [
-        "septic"
-      ],
-      "measuredFrom": [
-        "lot-line-downslope"
-      ],
+      "appliesTo": ["septic"],
+      "measuredFrom": ["lot-line-downslope"],
       "minDistance": 9,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: any part of the system to downslope lot boundary",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       },
       "note": "Tick the downslope sides in the lot table, or this rule has nothing to measure from."
     },
     {
       "id": "drilled-well",
-      "appliesTo": [
-        "septic"
-      ],
-      "measuredFrom": [
-        "drilled-well"
-      ],
+      "appliesTo": ["septic"],
+      "measuredFrom": ["drilled-well"],
       "minDistance": 15,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: any part of the system to drilled well",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "dug-well",
-      "appliesTo": [
-        "septic"
-      ],
-      "measuredFrom": [
-        "dug-well"
-      ],
+      "appliesTo": ["septic"],
+      "measuredFrom": ["dug-well"],
       "minDistance": 30,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: any part of the system to dug well or other drinking water supply",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "open-cistern",
-      "appliesTo": [
-        "septic-open"
-      ],
-      "measuredFrom": [
-        "cistern"
-      ],
+      "appliesTo": ["septic-open"],
+      "measuredFrom": ["cistern"],
       "minDistance": 8,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: non-water-tight portion to underground cistern or contained water supply",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "open-surface-water",
-      "appliesTo": [
-        "septic-open"
-      ],
-      "measuredFrom": [
-        "surface-water"
-      ],
+      "appliesTo": ["septic-open"],
+      "measuredFrom": ["surface-water"],
       "minDistance": 30,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: non-water-tight portion to surface watercourse, wetland or marine water body",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "open-ditch",
-      "appliesTo": [
-        "septic-open"
-      ],
-      "measuredFrom": [
-        "ditch-downslope"
-      ],
+      "appliesTo": ["septic-open"],
+      "measuredFrom": ["ditch-downslope"],
       "minDistance": 15,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: non-water-tight portion to downslope ditch or drain that flows intermittently",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "open-water-line",
-      "appliesTo": [
-        "septic-open"
-      ],
-      "measuredFrom": [
-        "water-line"
-      ],
+      "appliesTo": ["septic-open"],
+      "measuredFrom": ["water-line"],
       "minDistance": 6,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: non-water-tight portion to any water distribution system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "open-foundation-drain",
-      "appliesTo": [
-        "septic-open"
-      ],
-      "measuredFrom": [
-        "foundation-drain"
-      ],
+      "appliesTo": ["septic-open"],
+      "measuredFrom": ["foundation-drain"],
       "minDistance": 6,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: non-water-tight portion to foundation drainage system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       },
       "note": "Measured to the building outline when the building is marked as having a foundation drain. The drain sits just outside the wall, and any outlet pipe counts too, so draw the outlet if there is one."
     },
     {
       "id": "tight-cistern",
-      "appliesTo": [
-        "septic-watertight"
-      ],
-      "measuredFrom": [
-        "cistern"
-      ],
+      "appliesTo": ["septic-watertight"],
+      "measuredFrom": ["cistern"],
       "minDistance": 5,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: water-tight portion to underground cistern or contained water supply",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "tight-surface-water",
-      "appliesTo": [
-        "septic-watertight"
-      ],
-      "measuredFrom": [
-        "surface-water"
-      ],
+      "appliesTo": ["septic-watertight"],
+      "measuredFrom": ["surface-water"],
       "minDistance": 15,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: water-tight portion to surface watercourse, wetland or marine water body",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "tight-foundation-drain",
-      "appliesTo": [
-        "septic-watertight"
-      ],
-      "measuredFrom": [
-        "foundation-drain"
-      ],
+      "appliesTo": ["septic-watertight"],
+      "measuredFrom": ["foundation-drain"],
       "minDistance": 1.5,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: water-tight portion to foundation drainage system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       },
       "note": "Measured to the building outline when the building is marked as having a foundation drain. The drain sits just outside the wall, and any outlet pipe counts too, so draw the outlet if there is one. Section 4(3) lists measures to take where this cannot be met."
     },
     {
       "id": "tight-private-water-line",
-      "appliesTo": [
-        "septic-watertight"
-      ],
-      "measuredFrom": [
-        "water-line-private"
-      ],
+      "appliesTo": ["septic-watertight"],
+      "measuredFrom": ["water-line-private"],
       "minDistance": 3,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: water-tight portion to private water distribution system",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       },
       "note": "Section 4(3) lists measures to take where this cannot be met."
     },
     {
       "id": "pressure-pipe-central-water",
-      "appliesTo": [
-        "effluent-pressure"
-      ],
-      "measuredFrom": [
-        "water-line-central"
-      ],
+      "appliesTo": ["effluent-pressure"],
+      "measuredFrom": ["water-line-central"],
       "minDistance": 3,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: water-tight portion to water lateral connected to a central distribution system, if a pressure-fed effluent pipe",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     },
     {
       "id": "gravity-pipe-central-water",
-      "appliesTo": [
-        "effluent-gravity"
-      ],
-      "measuredFrom": [
-        "water-line-central"
-      ],
+      "appliesTo": ["effluent-gravity"],
+      "measuredFrom": ["water-line-central"],
       "minDistance": 0.3,
+      "unit": "m",
       "level": "fail",
       "source": {
         "document": "Nova Scotia On-site Sewage Disposal Systems Standard",
         "section": "Section 4(1), Table 2: water-tight portion to water lateral connected to a central distribution system, if a gravity fed effluent pipe",
         "date": "June 2022",
         "url": "https://novascotia.ca/nse/wastewater/docs/On-Site-Sewage-standard-June-2022.pdf",
+        "checkedOn": "2026-12-23",
         "basis": "legal-minimum"
       }
     }

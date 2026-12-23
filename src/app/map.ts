@@ -1,13 +1,17 @@
 /** The map: panning, zooming, dragging things, drawing lines, and clicking points on the photo. */
-import { itemShape, itemTags, kindOf, LOT_LINE, LOT_LINE_DOWNSLOPE, type Item } from "../lib/catalogue";
+import { uncertaintyBetween, type Accuracy } from "../lib/accuracy";
+import { accuracyOf, itemShape, itemTags, kindOf, LOT_LINE, LOT_LINE_DOWNSLOPE, type Item } from "../lib/catalogue";
+import type { Finding } from "../lib/check";
 import { bounds, edges, lerp, signedArea, type Pt, type Shape } from "../lib/geometry";
 import { groundToPhoto } from "../lib/photo";
 import { photoPairs } from "../lib/project";
+import { minMetres } from "../lib/rules";
 import { formatBearing } from "../lib/survey";
 import { formatLength, formatMeasured } from "../lib/units";
+import { lacksAccuracy, shortReading } from "../lib/words";
 import { s, h } from "./dom";
 import { drawItem, labelPoint, labelRoom, pathData, tidyTurn, uprightAngle } from "./draw";
-import { change, changeItem, endGesture, getDerived, getProject, isExisting, removeItem, show, view, type Layer } from "./store";
+import { change, endGesture, getDerived, getProject, isExisting, moveByHand, removeItem, show, view, type Layer } from "./store";
 import { finishDrawing } from "./actions";
 
 interface Camera { x: number; y: number; k: number }
@@ -139,13 +143,13 @@ export function createMap(stage: HTMLElement): { render: () => void; fit: () => 
     const w = toWorld(p);
     if (drag.type === "move") {
       const { start, from } = drag;
-      changeItem(drag.id, () => shift(from, w.x - start.x, w.y - start.y), "drag");
+      moveByHand(drag.id, () => shift(from, w.x - start.x, w.y - start.y), "drag");
     } else if (drag.type === "turn") {
       const deg = Math.round((Math.atan2(w.y - drag.centre.y, w.x - drag.centre.x) * 180) / Math.PI - 90);
-      changeItem(drag.id, (i) => (i.form === "rect" ? { ...i, rotation: tidyTurn(deg) } : i), "drag");
+      moveByHand(drag.id, (i) => (i.form === "rect" ? { ...i, rotation: tidyTurn(deg) } : i), "drag");
     } else {
       const { index } = drag;
-      changeItem(drag.id, (i) => (i.form === "path" || i.form === "area" ? { ...i, points: i.points.map((q, n) => (n === index ? round(w) : q)) } : i), "drag");
+      moveByHand(drag.id, (i) => (i.form === "path" || i.form === "area" ? { ...i, points: i.points.map((q, n) => (n === index ? round(w) : q)) } : i), "drag");
     }
   });
 
@@ -185,14 +189,14 @@ export function createMap(stage: HTMLElement): { render: () => void; fit: () => 
       if (e.key === "Enter") finishDrawing();
       else if (e.key === "Escape") show({ drawing: null });
       else return;
-    } else if (dir && id && !photoMode()) changeItem(id, (i) => shift(i, dir[0] * step, dir[1] * step), "nudge");
+    } else if (dir && id && !photoMode()) moveByHand(id, (i) => shift(i, dir[0] * step, dir[1] * step), "nudge");
     else if (dir) {
       cam().x += (dir[0] * 40) / cam().k;
       cam().y += (-flip() * dir[1] * 40) / cam().k;
       render();
     } else if ((e.key === "[" || e.key === "]") && id) {
       const by = e.key === "[" ? 1 : -1;
-      changeItem(id, (i) => (i.form === "rect" ? { ...i, rotation: tidyTurn(i.rotation + by) } : i), "nudge");
+      moveByHand(id, (i) => (i.form === "rect" ? { ...i, rotation: tidyTurn(i.rotation + by) } : i), "nudge");
     } else if ((e.key === "Delete" || e.key === "Backspace") && id) removeItem(id);
     else if (e.key === "Escape") show({ selected: null, aligning: null });
     else if (e.key === "+" || e.key === "=") zoomBy(1.35);
@@ -248,8 +252,8 @@ export function createMap(stage: HTMLElement): { render: () => void; fit: () => 
       if (sel) out.push(...zones(sel, lotPath));
     }
 
-    const status = new Map<string, "fail" | "warn">();
-    for (const f of check.findings) if ((f.status === "fail" || f.status === "warn") && status.get(f.itemId) !== "fail") status.set(f.itemId, f.status);
+    const status = new Map<string, Finding["status"]>();
+    for (const f of check.findings) if (f.status !== "ok" && !lacksAccuracy(f) && !status.has(f.itemId)) status.set(f.itemId, f.status); // most serious first
     const depth: Record<string, number> = { wetland: 0, stream: 1, ditch: 1, driveway: 2, parking: 2, "septic-bed": 3, tree: 5, house: 6, outbuilding: 6 };
     const shown = items.filter((i) => !hidden(kindOf(i.kind)?.group ?? "Other")).sort((a, b) => (depth[a.kind] ?? 4) - (depth[b.kind] ?? 4));
     for (const item of shown) {
@@ -294,12 +298,13 @@ export function createMap(stage: HTMLElement): { render: () => void; fit: () => 
       if (f.type !== "rule") continue;
       const mine = view.selected !== null && (f.itemId === view.selected || f.otherId === view.selected);
       const short = f.status === "fail" || f.status === "warn";
-      if (!short && !mine) continue;
+      const open = short || (f.status === "undecided" && !lacksAccuracy(f));
+      if (!open && !mine) continue;
       const a = toScreen(f.link.from), b = toScreen(f.link.to);
       const line = `M${a.x} ${a.y}L${b.x} ${b.y}`;
       out.push(s("path", { class: "measure-halo", d: line }), s("path", { class: `measure ${f.status}`, d: line }));
-      const put = (): void => place(formatMeasured(f.link.distance, project.units), [0.5, 0.35, 0.65, 0.2, 0.8].map((t) => lerp(a, b, t)), `reading ${f.status}`, "middle", short && mine);
-      if (short) put();
+      const put = (): void => place(open ? shortReading(f, project.units) : formatMeasured(f.link.distance, project.units), [0.5, 0.35, 0.65, 0.2, 0.8].map((t) => lerp(a, b, t)), `reading ${f.status}`, "middle", open && mine);
+      if (open) put();
       else if (Math.hypot(a.x - b.x, a.y - b.y) > 46) later.push(put);
     }
     const rank = (i: Item): number => (i.id === view.selected ? 0 : i.kind === "house" ? 1 : ["outbuilding", "septic-bed"].includes(i.kind) ? 2 : 3);
@@ -328,29 +333,35 @@ export function createMap(stage: HTMLElement): { render: () => void; fit: () => 
     return out;
   }
 
-  /** Shades the ground the chosen thing has to stay out of, one band for each rule that applies to it. */
+  /**
+   * Shades the ground the chosen thing has to stay out of, for each rule that applies to it. Red is
+   * too close whatever the error. Around it, violet is where the answer depends on the error.
+   */
   function zones(item: Item, lotPath: string): Node[] {
-    const { lot, items } = getDerived();
+    const { lot, items, errors } = getDerived();
     const { k } = cam();
     const tags = itemTags(item);
-    const g = s("g", { class: "zones", "clip-path": "url(#in-lot)" });
-    const band = (shape: Shape, min: number): void => {
+    const unsure = s("g", { class: "unsure" }), red = s("g");
+    const band = (shape: Shape, min: number, other: Accuracy): void => {
+      const error = uncertaintyBetween(accuracyOf(item), other, errors).metres;
       const pts = shape.points.length === 1 ? [...shape.points, ...shape.points] : shape.points;
-      g.append(s("path", { d: pathData(pts, toScreen, shape.core === "polygon"), "stroke-width": 2 * (shape.radius + min) * k, class: shape.core === "polygon" ? "solid" : "" }));
+      const draw = (g: SVGGElement, reach: number): void => g.append(s("path", { d: pathData(pts, toScreen, shape.core === "polygon"), "stroke-width": 2 * (shape.radius + reach) * k, class: shape.core === "polygon" ? "solid" : "" }));
+      draw(unsure, min + (error ?? 0));
+      if (error !== null && min > error) draw(red, min - error);
     };
     for (const rule of getProject().packs.flatMap((p) => p.rules)) {
       if (!rule.appliesTo.some((t) => tags.has(t))) continue;
       edges(lot.corners, true).forEach((points, i) => {
-        if (rule.measuredFrom.includes(LOT_LINE) || (rule.measuredFrom.includes(LOT_LINE_DOWNSLOPE) && lot.sides[i]?.downslope)) band({ core: "line", points, radius: 0 }, rule.minDistance);
+        if (rule.measuredFrom.includes(LOT_LINE) || (rule.measuredFrom.includes(LOT_LINE_DOWNSLOPE) && lot.sides[i]?.downslope)) band({ core: "line", points, radius: 0 }, minMetres(rule), lot.accuracy);
       });
       for (const other of items) {
         if (other.id === item.id) continue;
         const t = itemTags(other);
-        if (rule.measuredFrom.some((m) => t.has(m))) band(itemShape(other), rule.minDistance);
+        if (rule.measuredFrom.some((m) => t.has(m))) band(itemShape(other), minMetres(rule), accuracyOf(other));
       }
     }
-    if (!g.childNodes.length) return [];
-    return [s("clipPath", { id: "in-lot" }, s("path", { d: lotPath })), g];
+    if (!unsure.childNodes.length) return [];
+    return [s("clipPath", { id: "in-lot" }, s("path", { d: lotPath })), s("g", { class: "zones", "clip-path": "url(#in-lot)" }, unsure, red)];
   }
 
   function handles(item: Item): Node[] {

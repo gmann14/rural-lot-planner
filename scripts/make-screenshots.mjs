@@ -20,7 +20,8 @@ async function open(options) {
 async function desktop() {
   const page = await open({ viewport: { width: 1360, height: 850 }, deviceScaleFactor: 1.5 });
   await page.click("#item-bed");
-  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(5, 5);
+  await page.evaluate(() => { document.activeElement?.blur(); document.getElementById("panel")?.scrollTo(0, 0); });
   await page.waitForTimeout(300);
   await page.screenshot({ path: "docs/planner.jpg", type: "jpeg", quality: 82 });
   await page.click("#tab-print");

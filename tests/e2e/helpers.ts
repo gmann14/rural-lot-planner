@@ -16,9 +16,14 @@ export const test = base.extend<{ watched: void }>({
 });
 export { expect };
 
+/** The first layout of the demo shows all three results as soon as the page opens. */
+export const DEMO_RESULT = "2 too close, 1 too close to call, 21 clear";
+/** The summary as a screen reader hears it. The coloured counts are built from the same numbers. */
+export const expectResult = (page: Page, text: string | RegExp): Promise<void> => expect(page.locator("#live")).toHaveText(text);
+
 export async function openDemo(page: Page): Promise<void> {
   await page.goto("/");
-  await expect(page.locator(".verdict strong")).toHaveText("3 checks fail");
+  await expectResult(page, DEMO_RESULT);
 }
 
 export const openTab = (page: Page, name: string): Promise<void> => page.getByRole("tab", { name }).click();

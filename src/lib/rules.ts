@@ -1,5 +1,6 @@
 /** Distance rules as data. A rule pack is a JSON file; nothing here knows about any one regulation. */
 import { LOT_TAG_NAMES, TAG_NAMES } from "./catalogue";
+import { fromUnits, type Units } from "./units";
 
 export type Level = "fail" | "warn";
 
@@ -9,6 +10,8 @@ export interface Source {
   /** When the document was issued, as printed on it. */
   readonly date: string;
   readonly url: string | null;
+  /** The day someone last read the number against the document, as 2026-01-31. */
+  readonly checkedOn: string;
   /** Whether the number is a legal minimum or only a figure someone chose to work to. */
   readonly basis: "legal-minimum" | "working-figure";
 }
@@ -19,18 +22,31 @@ export interface Rule {
   readonly appliesTo: readonly string[];
   /** Tags of the thing the distance is measured from, or a lot line. */
   readonly measuredFrom: readonly string[];
+  /** The number as the document gives it, in `unit`. */
   readonly minDistance: number;
+  readonly unit: Units;
   readonly level: Level;
   readonly source: Source;
   readonly note?: string;
 }
 
+/** Codes that also name the folder a shipped pack lives in: rules/ca/ns/, or rules/ca/ns/some-town/. */
+export interface Region {
+  /** ISO 3166-1 code, such as CA. */
+  readonly country: string;
+  /** The part of the ISO 3166-2 code after the dash, such as NS. Null for a rule that covers a whole country. */
+  readonly subdivision: string | null;
+  /** A short name in lower case, such as some-town. */
+  readonly municipality: string | null;
+}
+
 export interface RulePack {
   readonly id: string;
   readonly name: string;
+  /** The place in words, for people. */
   readonly place: string;
-  /** When someone last read the numbers against the document. */
-  readonly checkedOn: string;
+  /** Null for a pack someone made for their own use. */
+  readonly region: Region | null;
   readonly about: string;
   readonly rules: readonly Rule[];
   /** Requirements in the same document that this pack cannot test. */
@@ -58,7 +74,7 @@ export function parseRulePack(input: unknown): Parsed<RulePack> {
   else {
     const seen = new Set<string>();
     list.forEach((raw: unknown, i) => {
-      const r = parseRule(raw);
+      const r = parseRule(raw, input.checkedOn);
       if (typeof r === "string") errors.push(`Rule ${i + 1}: ${r}`);
       else if (seen.has(r.id)) errors.push(`Rule ${i + 1}: the id "${r.id}" is used twice.`);
       else {
@@ -67,7 +83,9 @@ export function parseRulePack(input: unknown): Parsed<RulePack> {
       }
     });
   }
-  if (errors.length) return { ok: false, errors };
+  const region = input.region === undefined || input.region === null ? null : parseRegion(input.region);
+  if (region === undefined) errors.push("The region needs a country code, and may have a subdivision code and a municipality.");
+  if (errors.length || region === undefined) return { ok: false, errors };
   const text = (k: string): string => (isText(input[k]) ? input[k] : "");
   return {
     ok: true,
@@ -75,7 +93,7 @@ export function parseRulePack(input: unknown): Parsed<RulePack> {
       id: text("id"),
       name: text("name"),
       place: text("place"),
-      checkedOn: text("checkedOn"),
+      region,
       about: text("about"),
       rules,
       notChecked: Array.isArray(input.notChecked) ? input.notChecked.filter((s): s is string => isText(s)) : [],
@@ -83,7 +101,25 @@ export function parseRulePack(input: unknown): Parsed<RulePack> {
   };
 }
 
-function parseRule(raw: unknown): Rule | string {
+function parseRegion(v: unknown): Region | undefined {
+  if (!isRecord(v) || typeof v.country !== "string" || !/^[A-Z]{2}$/.test(v.country)) return undefined;
+  const subdivision = v.subdivision ?? null, municipality = v.municipality ?? null;
+  if (subdivision !== null && (typeof subdivision !== "string" || !/^[A-Z0-9]{1,3}$/.test(subdivision))) return undefined;
+  if (municipality !== null && (typeof municipality !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(municipality))) return undefined;
+  return { country: v.country, subdivision, municipality };
+}
+
+/** Where a shipped pack for this region belongs, under rules/. */
+export const regionFolder = (r: Region): string => [r.country, r.subdivision, r.municipality].filter((x) => x !== null).join("/").toLowerCase();
+
+export function isDay(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().startsWith(v);
+}
+
+/** `packDay` covers files from before each rule had its own date. */
+function parseRule(raw: unknown, packDay: unknown): Rule | string {
   if (!isRecord(raw)) return "not a rule.";
   if (!isText(raw.id, 200) || !raw.id) return "it has no id.";
   const tags = (v: unknown, known: (t: string) => boolean): string[] | null =>
@@ -93,7 +129,9 @@ function parseRule(raw: unknown): Rule | string {
   const measuredFrom = tags(raw.measuredFrom, (t) => Object.hasOwn(TAG_NAMES, t) || Object.hasOwn(LOT_TAG_NAMES, t));
   if (!measuredFrom) return "\"measuredFrom\" must list known things or a lot line.";
   const min = raw.minDistance;
-  if (typeof min !== "number" || !Number.isFinite(min) || min <= 0 || min > 10000) return "\"minDistance\" must be a number of metres above zero.";
+  if (typeof min !== "number" || !Number.isFinite(min) || min <= 0 || min > 10000) return "\"minDistance\" must be a number above zero.";
+  const unit = raw.unit ?? "m";
+  if (unit !== "m" && unit !== "ft") return "\"unit\" must be m or ft.";
   if (raw.level !== "fail" && raw.level !== "warn") return "\"level\" must be fail or warn.";
   const s = raw.source;
   if (!isRecord(s) || !isText(s.document) || !s.document.trim()) return "it does not name its source document.";
@@ -103,16 +141,22 @@ function parseRule(raw: unknown): Rule | string {
   if (s.basis === "legal-minimum" && (!url || !isText(s.section) || !s.section.trim() || !isText(s.date) || !s.date.trim())) {
     return "a legal minimum needs a section, a date and a link.";
   }
+  const day = s.checkedOn ?? packDay;
+  if (day !== undefined && day !== "" && !isDay(day)) return "\"checkedOn\" must be a day, written like 2026-01-31.";
+  if (s.basis === "legal-minimum" && !isDay(day)) return "a legal minimum needs the day it was last checked against the document.";
   return {
     id: raw.id,
     appliesTo,
     measuredFrom,
     minDistance: min,
+    unit,
     level: raw.level,
-    source: { document: s.document, section: isText(s.section) ? s.section : "", date: isText(s.date) ? s.date : "", url, basis: s.basis },
+    source: { document: s.document, section: isText(s.section) ? s.section : "", date: isText(s.date) ? s.date : "", url, checkedOn: isDay(day) ? day : "", basis: s.basis },
     ...(isText(raw.note) && raw.note ? { note: raw.note } : {}),
   };
 }
 
+/** A rule's distance in metres, which is what everything is measured in. */
+export const minMetres = (r: Pick<Rule, "minDistance" | "unit">): number => fromUnits(r.minDistance, r.unit);
 export const tagName = (tag: string): string => TAG_NAMES[tag] ?? LOT_TAG_NAMES[tag] ?? tag;
 export const ruleTitle = (r: Rule): string => `${r.appliesTo.map(tagName).join(" or ")} to ${r.measuredFrom.map((t) => tagName(t).toLowerCase()).join(" or ")}`;

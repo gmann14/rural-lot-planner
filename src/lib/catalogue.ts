@@ -1,4 +1,5 @@
 /** The kinds of things that can be placed. Rules refer to these by tag, never by name. */
+import { UNKNOWN, type Accuracy } from "./accuracy";
 import { rectangle, type Pt, type Shape } from "./geometry";
 
 export type Form = "rect" | "point" | "path" | "area";
@@ -72,12 +73,16 @@ interface ItemBase {
   readonly kind: string;
   readonly name: string;
   readonly flags: Readonly<Record<string, boolean>>;
+  /** Missing means unknown. */
+  readonly accuracy?: Accuracy;
 }
 export interface RectItem extends ItemBase { readonly form: "rect"; readonly x: number; readonly y: number; readonly width: number; readonly depth: number; readonly rotation: number }
 export interface PointItem extends ItemBase { readonly form: "point"; readonly x: number; readonly y: number; readonly width: number }
 export interface PathItem extends ItemBase { readonly form: "path"; readonly points: readonly Pt[]; readonly width: number }
 export interface AreaItem extends ItemBase { readonly form: "area"; readonly points: readonly Pt[] }
 export type Item = RectItem | PointItem | PathItem | AreaItem;
+
+export const accuracyOf = (item: Item): Accuracy => item.accuracy ?? UNKNOWN;
 
 export function itemShape(item: Item): Shape {
   switch (item.form) {

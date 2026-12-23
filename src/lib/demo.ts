@@ -3,6 +3,7 @@
  * the corners were picked by hand to give a lot with a notch, and the photo is drawn by
  * scripts/make-demo-photo.mjs from the same numbers.
  */
+import { PLANNED, type Accuracy } from "./accuracy";
 import { kindOf, type Item } from "./catalogue";
 import type { Pt } from "./geometry";
 import { DEMO_PHOTO, FORMAT, VERSION, type LotCall, type Project } from "./project";
@@ -51,16 +52,16 @@ const DEMO_RULES: RulePack = {
   id: "demo-working-figures",
   name: "Example working figures",
   place: "Invented demo lot",
-  checkedOn: "2026-12-23",
-  about: "Made-up figures that show how your own numbers sit beside a legal standard. They come from no by-law. Ask your municipality for the real setbacks.",
+  region: null,
+  about: "Made-up figures that show how your own numbers sit beside a legal standard. They come from no by-law. Your own local rules will differ.",
   rules: [
     {
-      id: "building-lot-line", appliesTo: ["structure"], measuredFrom: ["lot-line"], minDistance: 6, level: "warn",
-      source: { document: "Invented for this demo", section: "Building setback", date: "", url: null, basis: "working-figure" },
+      id: "building-lot-line", appliesTo: ["structure"], measuredFrom: ["lot-line"], minDistance: 6, unit: "m", level: "warn",
+      source: { document: "Invented for this demo", section: "Building setback", date: "", url: null, checkedOn: "", basis: "working-figure" },
     },
     {
-      id: "building-stream", appliesTo: ["structure"], measuredFrom: ["surface-water"], minDistance: 20, level: "warn",
-      source: { document: "Invented for this demo", section: "Building near a stream", date: "", url: null, basis: "working-figure" },
+      id: "building-stream", appliesTo: ["structure"], measuredFrom: ["surface-water"], minDistance: 20, unit: "m", level: "warn",
+      source: { document: "Invented for this demo", section: "Building near a stream", date: "", url: null, checkedOn: "", basis: "working-figure" },
     },
   ],
   notChecked: [],
@@ -70,17 +71,21 @@ const withDefaults = (kind: string, flags: Record<string, boolean>): Record<stri
   ...Object.fromEntries((kindOf(kind)?.flags ?? []).map((f) => [f.id, f.initial])), ...flags,
 });
 const rect = (id: string, kind: string, name: string, x: number, y: number, width: number, depth: number, rotation: number, flags: Record<string, boolean> = {}): Item => ({
-  id, kind, name, flags: withDefaults(kind, flags), form: "rect", x, y, width, depth, rotation,
+  id, kind, name, flags: withDefaults(kind, flags), accuracy: PLANNED, form: "rect", x, y, width, depth, rotation,
 });
-const spot = (id: string, kind: string, name: string, x: number, y: number, width: number): Item => ({ id, kind, name, flags: {}, form: "point", x, y, width });
+const spot = (id: string, kind: string, name: string, x: number, y: number, width: number): Item => ({ id, kind, name, flags: {}, accuracy: PLANNED, form: "point", x, y, width });
 const path = (id: string, kind: string, name: string, width: number, points: readonly (readonly [number, number])[], flags: Record<string, boolean> = {}): Item => ({
-  id, kind, name, flags: withDefaults(kind, flags), form: "path", width, points: points.map(([x, y]) => ({ x, y })),
+  id, kind, name, flags: withDefaults(kind, flags), accuracy: PLANNED, form: "path", width, points: points.map(([x, y]) => ({ x, y })),
 });
+
+/** Drawn over the photo by eye, and good to about this many metres before the photo's own error. */
+const traced = (metres: number): Accuracy => ({ placed: "photo", metres });
 
 export function demoProject(standard: RulePack): Project {
   const corners = runTraverse(DEMO_CALLS).corners;
   return {
-    format: FORMAT, version: VERSION, name: "Demo lot (invented)", units: "m", margin: 0.3,
+    format: FORMAT, version: VERSION, name: "Demo lot (invented)", units: "m", paper: "a4", scale: null, grid: "",
+    lotAccuracy: { placed: "survey", metres: 0.05 }, setOut: 0.1,
     calls: DEMO_CALLS,
     photo: {
       src: DEMO_PHOTO, width: DEMO_CAMERA.width, height: DEMO_CAMERA.height,
@@ -90,9 +95,9 @@ export function demoProject(standard: RulePack): Project {
       }),
     },
     existing: [
-      { id: "stream", kind: "stream", name: "Stream", flags: {}, form: "path", width: 2.4, points: DEMO_STREAM },
-      rect("barn", "outbuilding", "Old barn", DEMO_BARN.x, DEMO_BARN.y, DEMO_BARN.width, DEMO_BARN.depth, DEMO_BARN.rotation),
-      spot("oak", "tree", "Big oak", DEMO_OAK.x, DEMO_OAK.y, DEMO_OAK.r * 2),
+      { id: "stream", kind: "stream", name: "Stream", flags: {}, accuracy: traced(1), form: "path", width: 2.4, points: DEMO_STREAM },
+      { ...rect("barn", "outbuilding", "Old barn", DEMO_BARN.x, DEMO_BARN.y, DEMO_BARN.width, DEMO_BARN.depth, DEMO_BARN.rotation), accuracy: traced(0.5) },
+      { ...spot("oak", "tree", "Big oak", DEMO_OAK.x, DEMO_OAK.y, DEMO_OAK.r * 2), accuracy: traced(1) },
     ],
     layouts: [
       {
@@ -103,8 +108,8 @@ export function demoProject(standard: RulePack): Project {
           path("drive", "driveway", "Driveway", 3.5, [[20.5, -5], [20.8, 18.5]]),
           spot("well", "drilled-well", "Drilled well", 60, 19, 0.15),
           rect("tank", "septic-tank", "Septic tank", 52, 31, 3, 1.6, 2.4),
-          path("effluent", "effluent-pipe", "Effluent pipe", 0.1, [[53.4, 31.1], [78, 37]], { pumped: false }),
-          rect("bed", "septic-bed", "Septic bed", 88, 38, 20, 7, 4),
+          path("effluent", "effluent-pipe", "Effluent pipe", 0.1, [[53.4, 31.1], [70, 36.5]], { pumped: false }),
+          rect("bed", "septic-bed", "Septic bed", 80, 38, 20, 7, 4),
           path("water", "water-line", "Water line", 0.1, [[60, 19], [47, 22]], { central: false }),
         ],
       },
@@ -127,11 +132,11 @@ export function demoProject(standard: RulePack): Project {
           rect("house", "house", "House", 46, 58, 14, 9, 7, { foundationDrain: true }),
           rect("garage", "outbuilding", "Garage", 67, 61, 7.5, 7, 7),
           path("drive", "driveway", "Driveway", 3.5, [[80, -2.5], [80, 42], [74, 57], [71, 60]]),
-          spot("well", "dug-well", "Dug well", 40, 84, 1),
+          spot("well", "dug-well", "Dug well", 40, 80.2, 1),
           rect("tank", "septic-tank", "Septic tank", 38, 48, 3, 1.6, 97),
           path("effluent", "effluent-pipe", "Effluent pipe", 0.1, [[38.2, 46.5], [34, 30.5]], { pumped: false }),
           rect("bed", "septic-bed", "Septic bed", 32, 27, 20, 7, 3),
-          path("water", "water-line", "Water line", 0.1, [[40, 84], [44, 62]], { central: false }),
+          path("water", "water-line", "Water line", 0.1, [[40, 80.2], [44, 62]], { central: false }),
         ],
       },
     ],

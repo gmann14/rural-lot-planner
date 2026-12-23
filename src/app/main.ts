@@ -1,17 +1,15 @@
 import "@fontsource-variable/overpass/wght.css";
 import "./style.css";
 import { demoProject } from "../lib/demo";
+import { summarise } from "../lib/words";
 import { byId, h } from "./dom";
 import { createMap } from "./map";
-import { STANDARD_PACKS } from "./packs";
-import { onFit, renderPanel, renderTop, TABS, verdict } from "./panels";
+import { demoPack } from "./packs";
+import { onFit, renderPanel, renderTop, TABS } from "./panels";
 import { preparePrint } from "./print";
 import { flush, getDerived, load, redo, show, start, undo, view } from "./store";
 
-const standard = STANDARD_PACKS[0];
-if (!standard) throw new Error("No rule pack was built in.");
-
-const project = (await load()) ?? demoProject(standard);
+const project = (await load()) ?? demoProject(demoPack());
 let map: ReturnType<typeof createMap> | null = null;
 let queued = false;
 let pressing = false;
@@ -64,7 +62,7 @@ function draw(): void {
   }
   if (view.selected && view.selected !== lastSelected) panel.querySelector(".editor")?.scrollIntoView({ block: "nearest" });
   lastSelected = view.selected;
-  const words = verdict(getDerived().check);
+  const words = summarise(getDerived().check);
   const live = byId("live");
   if (live.textContent !== words) live.textContent = words;
   byId("tabs").querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -86,9 +84,18 @@ const side = byId("side");
 side.addEventListener("pointerdown", () => { pressing = true; });
 for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => window.setTimeout(() => { pressing = false; }, 0));
 side.addEventListener("input", (e) => { if (e.target instanceof HTMLInputElement) e.target.dataset.typing = "1"; });
+// Enter keeps a value at once. The browser then sends its own change event when the field is rebuilt,
+// which would make one edit take two undos, so that second event stops here.
+side.addEventListener("change", (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.dataset.kept !== undefined && e.target.dataset.kept === e.target.value) e.stopPropagation();
+}, true);
 side.addEventListener("change", (e) => { if (e.target instanceof HTMLInputElement) delete e.target.dataset.typing; });
 side.addEventListener("keydown", (e) => {
-  if (e.target instanceof HTMLInputElement && e.key === "Enter" && !e.target.form) e.target.dispatchEvent(new Event("change", { bubbles: true }));
+  if (e.target instanceof HTMLInputElement && e.key === "Enter" && !e.target.form && e.target.dataset.typing === "1") {
+    e.preventDefault();
+    e.target.dispatchEvent(new Event("change", { bubbles: true }));
+    e.target.dataset.kept = e.target.value;
+  }
   if (!(e.target instanceof HTMLElement) || e.target.getAttribute("role") !== "tab") return;
   const i = TABS.findIndex(([t]) => t === view.tab);
   const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];

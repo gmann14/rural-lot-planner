@@ -1,9 +1,11 @@
 /** The saved file: one lot, what is on it now, and any number of named layouts. */
+import { parseAccuracy, UNKNOWN, type Accuracy, type SiteErrors } from "./accuracy";
 import { kindOf, type Item } from "./catalogue";
 import type { Lot } from "./check";
 import type { Pt } from "./geometry";
 import { fitPhoto, type PhotoFit } from "./photo";
 import { isRecord, isText, parseRulePack, type Parsed, type RulePack } from "./rules";
+import { PAPERS } from "./sheet";
 import { runTraverse, type Call, type Traverse } from "./survey";
 import type { Units } from "./units";
 
@@ -41,8 +43,20 @@ export interface Project {
   readonly version: typeof VERSION;
   readonly name: string;
   readonly units: Units;
-  /** Metres. A pass by less than this is flagged as close. */
-  readonly margin: number;
+  /** Paper for the printed sheet, by id. */
+  readonly paper: string;
+  /** The 500 in 1:500, or null for the best fit. */
+  readonly scale: number | null;
+  /**
+   * Which north or map grid the plan's bearings are from, in the reader's own words, printed on the
+   * sheet. Everything is drawn flat from the survey's own bearings and distances, so nothing is
+   * converted between map projections.
+   */
+  readonly grid: string;
+  /** How well the lot lines are known on the ground. */
+  readonly lotAccuracy: Accuracy;
+  /** Metres. How far off a planned thing may be when it is set out on site. */
+  readonly setOut: number;
   readonly calls: readonly LotCall[];
   readonly photo: Photo | null;
   /** On the ground now, so part of every layout. */
@@ -52,9 +66,13 @@ export interface Project {
   readonly packs: readonly RulePack[];
 }
 
+/** What a tape and a string line will do from a known corner. Shown on the Lot tab, where it can be changed. */
+const SET_OUT = 0.1;
+
 export function emptyProject(packs: readonly RulePack[] = []): Project {
   return {
-    format: FORMAT, version: VERSION, name: "My lot", units: "m", margin: 0.3, calls: [], photo: null, existing: [],
+    format: FORMAT, version: VERSION, name: "My lot", units: "m", paper: "a4", scale: null, grid: "",
+    lotAccuracy: UNKNOWN, setOut: SET_OUT, calls: [], photo: null, existing: [],
     layouts: [{ id: "layout-1", name: "Layout 1", items: [] }], current: "layout-1", packs,
   };
 }
@@ -64,7 +82,10 @@ export const currentLayout = (p: Project): Layout | undefined => p.layouts.find(
 export const lotTraverse = (p: Project): Traverse => runTraverse(p.calls);
 
 export function projectLot(p: Project, t: Traverse = lotTraverse(p)): Lot {
-  return { corners: t.corners, sides: p.calls.map((c, i) => ({ name: c.name || `Side ${i + 1}`, downslope: c.downslope })) };
+  // The corners cannot be better than the calls that place them, whatever figure was typed.
+  const a = p.lotAccuracy;
+  const accuracy = a.metres === null ? a : { ...a, metres: Math.max(a.metres, t.closure.distance) };
+  return { corners: t.corners, accuracy, sides: p.calls.map((c, i) => ({ name: c.name || `Side ${i + 1}`, downslope: c.downslope })) };
 }
 
 /** Ground position of a clicked point. Corners follow the survey calls if those are corrected later. */
@@ -77,6 +98,10 @@ export function photoPairs(photo: Photo, corners: readonly Pt[]): { pixel: Pt; g
 
 export function projectFit(p: Project, corners: readonly Pt[]): PhotoFit | null {
   return p.photo ? fitPhoto(photoPairs(p.photo, corners)) : null;
+}
+
+export function siteErrors(p: Project, fit: PhotoFit | null): SiteErrors {
+  return { photoFit: fit?.checked ? fit.worst : null, setOut: p.setOut };
 }
 
 const LIMIT = 1e6;
@@ -98,7 +123,7 @@ export function parseItem(raw: unknown): Item | null {
     const v = isRecord(raw.flags) ? raw.flags[f.id] : undefined;
     flags[f.id] = typeof v === "boolean" ? v : f.initial;
   }
-  const base = { id: raw.id, kind: kind.id, name: isText(raw.name, 200) && raw.name.trim() ? raw.name : kind.name, flags };
+  const base = { id: raw.id, kind: kind.id, name: isText(raw.name, 200) && raw.name.trim() ? raw.name : kind.name, flags, accuracy: parseAccuracy(raw.accuracy) };
   switch (kind.form) {
     case "rect":
       if (!num(raw.x) || !num(raw.y) || !num(raw.width, 0.01, 10000) || !num(raw.depth, 0.01, 10000)) return null;
@@ -181,7 +206,11 @@ export function parseProject(input: unknown): Parsed<Project> {
       format: FORMAT, version: VERSION,
       name: isText(input.name, 200) && input.name.trim() ? input.name : "My lot",
       units: input.units === "ft" ? "ft" : "m",
-      margin: num(input.margin, 0, 100) ? input.margin : 0.3,
+      paper: PAPERS.find((q) => q.id === input.paper)?.id ?? "a4",
+      scale: num(input.scale, 1, 1e6) ? input.scale : null,
+      grid: isText(input.grid, 200) ? input.grid : "",
+      lotAccuracy: parseAccuracy(input.lotAccuracy),
+      setOut: num(input.setOut, 0, 100) ? input.setOut : SET_OUT,
       calls, photo, existing, layouts, packs,
       current: isText(input.current, 200) && layoutIds.has(input.current) ? input.current : (layouts[0]?.id ?? ""),
     },

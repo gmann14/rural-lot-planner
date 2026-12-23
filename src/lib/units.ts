@@ -15,15 +15,25 @@ export function formatMeasured(metres: number, u: Units): string {
   return `${(Math.floor(toUnits(metres, u) * k + 1e-6) / k).toFixed(u === "ft" ? 1 : 2)} ${u}`;
 }
 
-/** Minimums print as the document gives them, in metres, with feet added when feet are in use. */
-export function formatMinimum(metres: number, u: Units): string {
-  const m = `${Number(metres.toFixed(3))} m`;
-  return u === "ft" ? `${m} (${toUnits(metres, u).toFixed(1)} ft)` : m;
+/** Minimums print as the document gives them, followed by the units in use if those differ. */
+export function formatMinimum(min: { readonly minDistance: number; readonly unit: Units }, u: Units): string {
+  const given = `${Number(min.minDistance.toFixed(3))} ${min.unit}`;
+  return u === min.unit ? given : `${given} (${toUnits(fromUnits(min.minDistance, min.unit), u).toFixed(u === "ft" ? 1 : 2)} ${u})`;
 }
+
+/** Rounds up, so an error never prints as smaller than it is. */
+export function formatError(metres: number | null, u: Units): string {
+  if (metres === null || !Number.isFinite(metres)) return "unknown";
+  const k = u === "ft" || metres >= 1 ? 10 : 100;
+  return `${Number((Math.ceil(toUnits(metres, u) * k - 1e-6) / k).toFixed(2))} ${u}`;
+}
+
+/** Whole numbers with commas. The page is in English, so this does not follow the reader's own country. */
+export const formatWhole = (n: number): string => Math.round(n).toLocaleString("en");
 
 export function formatArea(m2: number, u: Units): string {
   if (!Number.isFinite(m2)) return "no reading";
-  const whole = (n: number): string => Math.round(n).toLocaleString("en-CA");
+  const whole = formatWhole;
   return u === "ft"
     ? `${whole(m2 / METRES_PER_FOOT ** 2)} sq ft (${(m2 / 4046.8564224).toFixed(2)} acres)`
     : `${whole(m2)} m² (${(m2 / 10000).toFixed(2)} ha)`;

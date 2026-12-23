@@ -1,5 +1,6 @@
 /** Bigger actions shared by the map and the panels. */
-import { kindOf, type Item } from "../lib/catalogue";
+import { afterHandMove, PLANNED, UNKNOWN, type Accuracy } from "../lib/accuracy";
+import { accuracyOf, kindOf, type Item } from "../lib/catalogue";
 import { interiorPoint, type Pt } from "../lib/geometry";
 import { parseProject, type Project } from "../lib/project";
 import { addItem, change, getDerived, getProject, newId, say, show, view } from "./store";
@@ -13,6 +14,16 @@ function defaults(kindId: string): { id: string; kind: string; name: string; fla
   return { id: newId(kind.id), kind: kind.id, name, flags: Object.fromEntries((kind.flags ?? []).map((f) => [f.id, f.initial])) };
 }
 
+/**
+ * What can be said about something the moment it is added. A planned thing goes where it is drawn.
+ * Something already there was probably traced on the photo if one is showing, but only the person who
+ * traced it can say how well, so the figure stays unknown until they do.
+ */
+function firstAccuracy(existing: boolean): Accuracy {
+  if (!existing) return PLANNED;
+  return getDerived().fit && !view.hidden.has("Photo") ? { placed: "photo", metres: null } : UNKNOWN;
+}
+
 /** Adds a building or a well in the middle of the lot, or starts drawing a line or an area. */
 export function addKind(kindId: string, existing: boolean): void {
   const kind = kindOf(kindId);
@@ -23,10 +34,10 @@ export function addKind(kindId: string, existing: boolean): void {
     return;
   }
   const c = interiorPoint(getDerived().traverse.corners) ?? { x: 0, y: 0 };
-  const x = Math.round(c.x), y = Math.round(c.y);
+  const x = Math.round(c.x), y = Math.round(c.y), accuracy = firstAccuracy(existing);
   addItem(kind.form === "rect"
-    ? { ...base, form: "rect", x, y, width: kind.width, depth: kind.depth ?? kind.width, rotation: 0 }
-    : { ...base, form: "point", x, y, width: kind.width }, existing);
+    ? { ...base, accuracy, form: "rect", x, y, width: kind.width, depth: kind.depth ?? kind.width, rotation: 0 }
+    : { ...base, accuracy, form: "point", x, y, width: kind.width }, existing);
 }
 
 export function finishDrawing(): void {
@@ -36,12 +47,13 @@ export function finishDrawing(): void {
   if (!d || !kind || !base) return;
   const points = d.points.filter((p, i) => i === 0 || Math.hypot(p.x - (d.points[i - 1]?.x ?? 0), p.y - (d.points[i - 1]?.y ?? 0)) > 0.005);
   if (points.length < (kind.form === "area" ? 3 : 2)) return;
-  addItem(kind.form === "area" ? { ...base, form: "area", points } : { ...base, form: "path", points, width: kind.width }, d.existing);
+  const accuracy = firstAccuracy(d.existing);
+  addItem(kind.form === "area" ? { ...base, accuracy, form: "area", points } : { ...base, accuracy, form: "path", points, width: kind.width }, d.existing);
 }
 
 export function duplicateItem(item: Item, existing: boolean): void {
   const move = (p: Pt): Pt => ({ x: p.x + 3, y: p.y - 3 });
-  const base = { id: newId(item.kind), name: `${item.name} copy` };
+  const base = { id: newId(item.kind), name: `${item.name} copy`, accuracy: afterHandMove(accuracyOf(item)) };
   addItem(item.form === "path" || item.form === "area" ? { ...item, ...base, points: item.points.map(move) } : { ...item, ...base, ...move(item) }, existing);
 }
 
