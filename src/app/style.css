@@ -86,10 +86,12 @@ a { color: inherit; text-underline-offset: 2px; }
 .verdict { margin: 12px -18px 4px; }
 .verdict > p { margin: 0; padding: 0; }
 .verdict > .clashes { padding: 7px 18px 5px; font-weight: 700; background: var(--warn-wash); color: #5d3900; }
+.verdict > .clashes.unsure { background: var(--unsure); color: #fff; }
 .verdict > .clashes.fail { background: var(--fail); color: #fff; border-bottom: 2px solid #fff; }
 .verdict.none { padding: 12px 18px 10px; background: var(--film); }
 .verdict.none > p { margin-bottom: 6px; }
 .verdict.none > .clashes { margin: -12px -18px 10px; }
+.verdict.none > .clashes + .clashes { margin-top: -10px; }
 .verdict.none strong { font-size: 1.1rem; }
 .tally { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
 .tally li { padding: 9px 8px 7px 18px; line-height: 1.15; font-weight: 650; }
@@ -264,6 +266,7 @@ path.reach[fill=none] { pointer-events: stroke; }
   .verdict, .editor, .scroll { margin-left: -14px; margin-right: -14px; }
   .verdict.none, .editor, .scroll { padding-left: 14px; padding-right: 14px; }
   .verdict.none > .clashes { margin: -12px -14px 10px; }
+  .verdict.none > .clashes + .clashes { margin-top: -10px; }
   .verdict > .clashes { padding-left: 14px; }
   .tally li { padding-left: 14px; }
   .editor { padding-left: 8px; }

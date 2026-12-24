@@ -97,6 +97,50 @@ describe("the three results", () => {
   });
 });
 
+describe("things that nearly touch", () => {
+  const box = (kind: string, name: string, x: number, accuracy: Accuracy, width = 10): Item => ({ id: name, kind, name, flags: {}, form: "rect", x, y: 0, width, depth: 10, rotation: 0, accuracy });
+  const clash = (a: Item, b: Item, errors = site) => checkLayout(none, [a, b], [], errors).findings[0];
+  const lot = (accuracy: Accuracy): Lot => ({ corners: [{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 90, y: 90 }, { x: 0, y: 90 }], sides: ["South", "East", "North", "West"].map((name) => ({ name, downslope: false })), accuracy });
+
+  it("may overlap when the gap is within the error, and are clear beyond it", () => {
+    const at = (gap: number) => clash(box("house", "House", 0, PLANNED), box("outbuilding", "Barn", 10 + gap, survey(0.5)));
+    expect(at(-0.01)).toMatchObject({ type: "clash", status: "fail", gap: null });
+    expect(at(0)).toMatchObject({ type: "clash", status: "undecided" });
+    expect(at(0.59)).toMatchObject({ type: "clash", status: "undecided" });
+    expect(at(0.6)).toBeUndefined();
+  });
+  it("say so with the numbers and what would settle it", () => {
+    const f = clash(box("house", "House", 0, PLANNED), box("outbuilding", "Barn", 10.3, survey(0.5)));
+    if (!f) throw new Error("nothing found");
+    expect(findingText(f, "m")).toBe("House is 0.30 m from Barn, but only good to 0.6 m, so it may overlap");
+    expect(settleText(f, "m")).toBe("Measure where Barn is on site, or move House 0.3 m further away.");
+    expect(errorText(f, "m")).toBe("Good to 0.6 m: House set out on site 0.1 m, Barn from the survey 0.5 m.");
+  });
+  it("are left alone when both are planned, or both already there", () => {
+    expect(clash(box("house", "House", 0, PLANNED), box("outbuilding", "Garage", 10, PLANNED))).toBeUndefined();
+    expect(clash(box("house", "House", 0, typed(1)), box("outbuilding", "Barn", 10.3, survey(1)))).toBeUndefined();
+  });
+  it("do not include everything on the lot when a position is unknown", () => {
+    expect(clash(box("house", "House", 0, PLANNED), box("outbuilding", "Barn", 60, UNKNOWN))).toBeUndefined();
+  });
+  it("may cross the lot line", () => {
+    const at = (x: number, accuracy = survey(0.05)) => checkLayout(lot(accuracy), [{ ...box("house", "House", x + 5, PLANNED), y: 45 } as Item], [], site);
+    expect(at(-0.01)).toMatchObject({ clashes: 1, undecided: 0 });
+    const near = at(0.1), f = near.findings[0];
+    expect(near).toMatchObject({ clashes: 0, undecided: 1, worst: "undecided" });
+    expect(summarise(near)).toBe("1 too close to call. No rules are being checked");
+    expect(f && findingText(f, "m")).toBe("House is 0.10 m from West, but only good to 0.15 m, so it may cross it");
+    expect(f && settleText(f, "m")).toBe("Have West staked by a surveyor, or move House 0.1 m further away.");
+    expect(at(0.16).findings).toEqual([]);
+  });
+  it("still allow a pipe or driveway to end at a building", () => {
+    const pipe = (x: number): Item => ({ id: "p", kind: "driveway", name: "Drive", flags: {}, form: "path", points: [{ x: -40, y: 0 }, { x, y: 0 }], width: 0.2, accuracy: photo(1) });
+    expect(clash(box("house", "House", 0, PLANNED), pipe(-5.4))).toBeUndefined();
+    const past: Item = { ...pipe(0), points: [{ x: -40, y: 5.5 }, { x: 40, y: 5.5 }] } as Item;
+    expect(clash(box("house", "House", 0, PLANNED), past)?.status).toBe("undecided");
+  });
+});
+
 describe("the words", () => {
   it("give the numbers and say what would settle it", () => {
     const f = check(14.8, PLANNED, photo(0.6), { photoFit: 0.3, setOut: 0.1 });

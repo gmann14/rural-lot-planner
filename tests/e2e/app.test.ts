@@ -314,3 +314,48 @@ for (const [width, height] of [[1280, 800], [390, 844], [320, 640]] as const) {
     }
   });
 }
+
+test("two tabs stay in step, so neither loses the other's work", async ({ page, context }) => {
+  await openDemo(page);
+  const other = await context.newPage();
+  await openDemo(other);
+  await other.locator("#item-house").click();
+  await other.locator("#sel-name").fill("Cabin");
+  await other.locator("#sel-name").press("Enter");
+  await expect(page.locator("#item-house")).toContainText("Cabin");
+  await expect(page.locator(".message")).toContainText("changed in another tab");
+  // A change made here next keeps the change made there.
+  await page.locator("#item-garage").click();
+  await page.locator("#sel-name").fill("Workshop");
+  await page.locator("#sel-name").press("Enter");
+  await expect(other.locator("#item-garage")).toContainText("Workshop");
+  await expect(other.locator("#item-house")).toContainText("Cabin");
+  await expect(page.locator("#item-house")).toContainText("Cabin");
+  // Undo goes back past the other tab's change too.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("#item-house")).toContainText("House");
+  await expect(other.locator("#item-house")).toContainText("House");
+});
+
+test("a building within a hair of the lot line may cross it, even with no rules", async ({ page }) => {
+  await openDemo(page);
+  await openTab(page, "Print and files");
+  await page.getByRole("button", { name: "Start an empty lot" }).click();
+  await page.getByRole("textbox", { name: /One side per line/ }).fill("N 0-00 E 60\nN 90-00 E 80\nS 0-00 E 60\nS 90-00 W 80");
+  await page.getByRole("button", { name: "Use these calls" }).click();
+  await page.getByLabel("How the lot lines are known").selectOption("survey");
+  await page.getByLabel("Good to (m)", { exact: true }).fill("0.05");
+  await page.getByLabel("Good to (m)", { exact: true }).press("Enter");
+  await openTab(page, "Layout");
+  await page.getByRole("combobox", { name: "What", exact: true }).selectOption("house");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const half = Number(await page.getByLabel("Length (m)").inputValue()) / 2;
+  await page.getByLabel("Turn (°)").fill("0");
+  await page.getByLabel("Turn (°)").press("Enter");
+  await page.getByLabel("East (m)").fill(String(half + 0.1));
+  await page.getByLabel("East (m)").press("Enter");
+  await expectResult(page, "1 too close to call. No rules are being checked");
+  await expect(page.locator(".verdict")).toContainText("1 too close to call");
+  await expect(page.locator("#to-look")).toContainText("so it may cross it");
+});

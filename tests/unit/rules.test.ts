@@ -97,7 +97,7 @@ describe("things that share ground", () => {
   it("reports a pair of buildings once, and tells trunk from crown", () => {
     expect(clash(rect("house", 0, 0), rect("house", 4, 0))).toHaveLength(1);
     expect(clash(rect("house", 0, 0), spot("tree", 0, 0, 8))).toMatchObject([{ status: "fail" }]);
-    expect(clash(rect("house", 0, 0), spot("tree", 8, 0, 8))).toMatchObject([{ status: "warn", verb: "is under the crown of" }]);
+    expect(clash(rect("house", 0, 0), spot("tree", 8, 0, 8))).toMatchObject([{ status: "warn", verb: "is under", otherName: "the crown of tree" }]);
     expect(clash(rect("house", 0, 0), spot("tree", 9.1, 0, 8))).toEqual([]);
   });
 

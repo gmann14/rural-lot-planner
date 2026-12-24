@@ -6,7 +6,7 @@ import { currentLayout } from "../lib/project";
 import { layOutSheet, PAPERS, PAGE_MARGIN, scaleName, type Sheet } from "../lib/sheet";
 import { formatBearing } from "../lib/survey";
 import { formatArea, formatError, formatLength, formatMinimum } from "../lib/units";
-import { closureText, errorText, lacksAccuracy, measuredText, resultWord, settleText, shortReading, sourceText, summarise } from "../lib/words";
+import { closureText, errorText, findingText, lacksAccuracy, measuredText, reading, resultWord, settleText, shortReading, sourceText, summarise } from "../lib/words";
 import { byId, h, s } from "./dom";
 import { drawItem, labelPoint, labelRoom, pathData, uprightAngle } from "./draw";
 import { getDerived, getProject, view } from "./store";
@@ -47,8 +47,9 @@ export function buildPlanSheet(sheet: Sheet): SVGSVGElement {
 
   const room = labelRoom(1.45, 3);
   for (const f of check.findings) {
-    if (f.type !== "rule" || f.status === "ok" || lacksAccuracy(f)) continue;
-    const a = toPaper(f.link.from), b = toPaper(f.link.to), words = shortReading(f, p.units), unsure = f.status === "undecided" ? " unsure" : "";
+    const r = reading(f);
+    if (!r || f.status === "ok" || lacksAccuracy(f)) continue;
+    const a = toPaper(r.link.from), b = toPaper(r.link.to), words = shortReading(f, p.units), unsure = f.status === "undecided" ? " unsure" : "";
     plan.append(s("path", { class: `short${unsure}`, d: `M${a.x} ${a.y}L${b.x} ${b.y}`, "stroke-width": 0.35 }));
     const m = room(words, [0.5, 0.35, 0.65, 0.2, 0.8, 0.95].map((t) => lerp(a, b, t)), "middle", true);
     if (m) labels.push(text(m.x, m.y, 2.5, words, { class: `halo short-text${unsure}`, dy: "0.35em", "text-anchor": "middle" }));
@@ -105,7 +106,7 @@ function buildCheckList(): HTMLElement {
   const clashes = check.findings.filter((f) => f.type !== "rule");
   return h("section", { class: "check-list" }, h("h1", {}, `Checks for ${currentLayout(p)?.name ?? p.name}`),
     h("p", { class: "result" }, `${summarise(check)}.`, check.rules ? "" : " Things that overlap or cross the lot line are still found."),
-    clashes.length ? h("ul", {}, ...clashes.map((f) => h("li", {}, `${resultWord(f)}: ${f.itemName} ${f.verb} ${f.otherName}.`))) : null,
+    clashes.length ? h("ul", {}, ...clashes.map((f) => h("li", {}, `${resultWord(f)}: ${findingText(f, u).replace(/\.$/, "")}. ${settleText(f, u)}`))) : null,
     rules.length ? h("table", {}, h("thead", {}, h("tr", {}, ...["Result", "From", "To", "Measured", "Minimum", "Source"].map((x) => h("th", {}, x)))),
       h("tbody", {}, ...rules.map((f) => (f.type === "rule" ? h("tr", {}, h("td", {}, resultWord(f)), h("td", {}, f.itemName), h("td", {}, f.otherName),
         h("td", {}, measuredText(f, u), f.status === "undecided" ? h("small", {}, `${errorText(f, u)} ${settleText(f, u)}`) : null), h("td", {}, formatMinimum(f.rule, u)),

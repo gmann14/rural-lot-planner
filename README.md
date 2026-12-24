@@ -1,5 +1,7 @@
 # Rural Lot Planner
 
+**[Try the demo](https://gmann14.github.io/rural-lot-planner/)** in your browser. Nothing to install, and nothing you enter leaves your computer.
+
 Plan a house, well, septic system and driveway on a rural lot, starting from the survey. It tells you what is clear, what is too close, and what is **too close to call** because of how well you know where things are.
 
 ![The planner with a septic bed selected. The summary reads 2 too close, 1 too close to call, 21 clear. On the aerial photo, red marks where the bed cannot go, and a violet strip beside the stream marks where the answer depends on how accurately the stream was traced.](docs/planner.jpg)
@@ -18,7 +20,7 @@ A stream traced by eye on an aerial photo might be out by a metre or more. If th
 - The three are counted apart, on the page and on the printed sheet, so an undecided check never looks like a pass.
 - The two positions' errors are added together. That is simple, and it errs on the safe side. Two things traced on the same photo share the photo's own placement error, so it is left out between them and counted against anything else.
 
-Things that overlap or cross the lot line are reported as drawn, without an error.
+Overlaps work the same way. Something planned that only just misses a building, a stream or the lot line is too close to call if the gap is smaller than its error. Things that do overlap as drawn are always reported. If a position is unknown, overlaps with it are checked only as drawn.
 
 ## What else it does
 
@@ -29,7 +31,7 @@ Things that overlap or cross the lot line are reported as drawn, without an erro
 - **Layouts side by side.** Keep several named layouts of the same lot and compare them rule by rule.
 - **A sheet to scale.** Print on A4, A3, Letter or Tabloid at a round scale, metric or in feet per inch, with a scale bar. The next pages list the checks, their sources and how well each position is known.
 
-It works on a phone and from the keyboard. There is no account and no server. Your lot and photo stay in your browser, and you can save them to a file.
+It works on a phone and from the keyboard. There is no account and no server. Your lot and photo stay in your browser, and you can save them to a file. If the planner is open in two tabs, they stay in step.
 
 <img src="docs/phone.jpg" alt="The planner on a phone, with the map above the three counts" width="260"> <img src="docs/printed-sheet.png" alt="The printed plan at 1:1000 with bearings, distances, scale bar and north arrow" width="560">
 
@@ -113,7 +115,7 @@ If you are in the US, try those too.
 ```bash
 npm test                                       # geometry, survey, photo, accuracy, rules and files
 npm run build
-npx playwright install chromium                # first time only
+npx playwright install                         # first time only
 npm run test:e2e                               # the built site in a browser, and the print test
 ```
 
@@ -121,13 +123,13 @@ npm run test:e2e                               # the built site in a browser, an
 - **The three results against real movement.** Thousands of pairs are pushed about by every error at once, with one shared push for whatever came from the photo. Clear has to stay clear and too close has to stay too close.
 - **Every rule pack.** Each file in `rules` is checked against the schema, its folder and its dates.
 - **Print against a ruler.** The sheet is printed to a PDF and turned into a picture. The test finds the boundary line in it and measures three lengths. Each must be within 0.1 mm of the stated scale, on Letter, A4 and A3, in metres and in feet.
-- **The page itself.** Tests drag, type, use only the keyboard, and open every tab at three widths down to 320 pixels. Any request to another site fails the test.
+- **The page itself.** In Chromium, WebKit (Safari's engine) and Firefox, tests drag, type, use only the keyboard, and open every tab at three widths down to 320 pixels. Any request to another site fails the test.
 
 ## How AI was used
 
 Claude Code (Claude Opus 5.6) wrote the code, tests, demo and this page. Graham Mann set the scope and the requirements, based on an earlier planner made for a private project.
 
-The AI also read the numbers in the Nova Scotia pack from the published PDF. No surveyor, septic designer or official has checked them, or anything else here. That is one reason every warning links to its source.
+The AI also read the numbers in the Nova Scotia pack from the published PDF, and read them against it a second time. No surveyor, septic designer or official has checked them, or anything else here. That is one reason every warning links to its source.
 
 ## Licence
 

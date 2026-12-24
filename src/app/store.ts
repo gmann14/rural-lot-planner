@@ -156,6 +156,9 @@ export function removeItem(id: string): void {
 const DB = "rural-lot-planner";
 let timer: number | undefined;
 let savedOk = true;
+/** The text this tab last read or wrote, to tell when another tab has saved something newer. */
+let lastText: string | null = null;
+const tabs = "BroadcastChannel" in window ? new BroadcastChannel(DB) : null;
 export const isSaved = (): boolean => savedOk;
 
 function open(): Promise<IDBDatabase> {
@@ -168,6 +171,7 @@ function open(): Promise<IDBDatabase> {
 }
 
 async function write(text = JSON.stringify(project), key = "current"): Promise<void> {
+  if (key === "current") lastText = text;
   const db = await open();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -179,6 +183,56 @@ async function write(text = JSON.stringify(project), key = "current"): Promise<v
   } finally {
     db.close();
   }
+  if (key === "current") tabs?.postMessage("saved");
+}
+
+async function read(): Promise<string | null> {
+  const db = await open();
+  try {
+    const text = await new Promise<unknown>((resolve, reject) => {
+      const r = db.transaction("projects").objectStore("projects").get("current");
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error ?? new Error("The browser could not read its storage."));
+    });
+    return typeof text === "string" ? text : null;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Takes in what another tab saved. The browser keeps one project, so without this the tab that
+ * saved last would silently throw away the other's work. What was here can be undone back to.
+ */
+async function catchUp(): Promise<void> {
+  if (timer !== undefined) return; // A change here is about to be saved, and the other tab will take that in.
+  try {
+    const text = await read();
+    if (text === null || text === lastText || timer !== undefined) return;
+    const parsed = parseProject(JSON.parse(text));
+    if (!parsed.ok) {
+      console.warn("Another tab saved a project this one cannot read", parsed.errors);
+      return;
+    }
+    lastText = text;
+    if (gesture !== OTHER_TAB) past.push(project);
+    gesture = OTHER_TAB;
+    future.length = 0;
+    view.drawing = null;
+    view.aligning = null;
+    set(parsed.value);
+    say("This lot was changed in another tab, and this tab now shows the same. Undo brings back what was here.");
+  } catch (e) {
+    console.warn("Could not read what another tab saved", e);
+  }
+}
+const OTHER_TAB = "another tab";
+
+/** Keeps this tab in step with others that have the planner open. */
+export function followOtherTabs(): void {
+  tabs?.addEventListener("message", () => void catchUp());
+  // A tab that saved while closing may not have been able to send its message.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void catchUp(); });
 }
 
 function save(): void {
@@ -213,14 +267,9 @@ export function flush(): void {
 
 export async function load(): Promise<Project | null> {
   try {
-    const db = await open();
-    const text = await new Promise<unknown>((resolve, reject) => {
-      const r = db.transaction("projects").objectStore("projects").get("current");
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error ?? new Error("The browser could not read its storage."));
-    });
-    db.close();
-    if (typeof text !== "string") return null;
+    const text = await read();
+    if (text === null) return null;
+    lastText = text;
     const parsed = parseProject(JSON.parse(text));
     if (parsed.ok) return parsed.value;
     console.warn("The saved project could not be read", parsed.errors);

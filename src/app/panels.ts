@@ -90,17 +90,19 @@ function sourceLine(r: Rule, full = false): HTMLElement {
     full && r.source.checkedOn ? `. Last checked ${r.source.checkedOn}.` : null);
 }
 
+const projectLink = (path: string, words: string): HTMLElement => h("a", { href: `${__REPOSITORY__}${path}`, target: "_blank", rel: "noopener noreferrer" }, words);
+
 /** Keeps a number and its unit on one line. */
 const together = (text: string): string => text.replace(/(\d) (m|ft|in)\b/g, "$1\u00a0$2");
 
 function finding(f: Finding, i: number): HTMLElement {
-  const u = units(), settle = f.type === "rule" ? settleText(f, u) : "";
+  const u = units(), settle = settleText(f, u);
   return h("li", { class: `finding ${f.status}` },
     h("span", { class: "mark", "aria-hidden": "true" }, MARK[f.status]),
     h("div", {},
       h("button", { id: `finding-${i}`, type: "button", class: "plain", onclick: () => show({ selected: f.itemId }) }, h("span", { class: "offscreen" }, `${resultWord(f)}: `), together(findingText(f, u))),
       settle ? h("p", { class: "settle" }, together(settle)) : null,
-      f.type === "rule" && f.status === "undecided" ? h("p", { class: "source" }, together(errorText(f, u))) : null,
+      f.status === "undecided" ? h("p", { class: "source" }, together(errorText(f, u))) : null,
       f.type === "rule" ? sourceLine(f.rule) : null,
       f.type === "rule" && f.rule.note && f.status !== "ok" ? h("p", { class: "source" }, f.rule.note) : null));
 }
@@ -109,7 +111,7 @@ function finding(f: Finding, i: number): HTMLElement {
 function verdict(c: CheckResult): HTMLElement {
   const clashes = c.clashes ? h("p", { class: `clashes ${c.findings.some((f) => f.type !== "rule" && f.status === "fail") ? "fail" : "warn"}` }, lines(c.clashes, "clash", "clashes")) : null;
   if (!c.rules) {
-    return h("div", { class: "verdict none" }, clashes, h("p", {}, h("strong", {}, "No rules are being checked.")),
+    return h("div", { class: "verdict none" }, clashes, c.undecided ? h("p", { class: "clashes unsure" }, `${c.undecided} too close to call`) : null, h("p", {}, h("strong", {}, "No rules are being checked.")),
       h("p", {}, "Drawing and measuring still work, and so do warnings about things that overlap or cross the lot line."), button("go-rules", "Choose rules", () => show({ tab: "rules" })));
   }
   if (!c.findings.length) return h("div", { class: "verdict none" }, h("p", {}, h("strong", {}, "Nothing to check yet")));
@@ -464,7 +466,7 @@ function rulesTab(): Node_[] {
         h("label", { class: "field grow" }, h("span", {}, "Region"), h("select", { id: "region", value: first.id, onchange: (e: Event) => { packChoice = valueOf(e); show({}); } }, ...free.map((q) => h("option", { value: q.id }, `${q.place}: ${q.name}`)))),
         button("region-add", "Check these rules", () => change((o) => ({ ...o, packs: [...o.packs, first] })), { class: "primary" }))
         : h("p", {}, "You are using every pack that comes with this page."),
-      h("p", { class: "hint" }, "Only regions somebody has added are listed. For anywhere else, look up the distances yourself and add them below, or write a rule pack. The project's CONTRIBUTING page shows how.")),
+      h("p", { class: "hint" }, "Only regions somebody has added are listed. For anywhere else, look up the distances yourself and add them below, or ", projectLink("/blob/main/CONTRIBUTING.md", "write a rule pack"), " for everyone to use.")),
     ownRule(),
     h("section", {}, h("h2", {}, "Rule pack files"),
       h("p", { class: "hint" }, "A rule pack is a small text file, so rules for another place can be written, shared and checked without changing this page."),
@@ -556,7 +558,7 @@ function printTab(): Node_[] {
       button("start-empty", "Start an empty lot", () => { view.tab = "lot"; replace({ ...emptyProject(), units: p.units, paper: p.paper }); }),
       button("start-demo", "Open the demo lot", () => { view.tab = "layout"; replace(demoProject(demoPack())); })),
     h("p", { class: "hint" }, "An empty lot keeps your units and paper size, and starts with no rules. Undo brings back what you had."),
-    h("p", { class: "disclaimer" }, "This is a planning sketch. It is not a survey, a septic design or a permit approval."),
+    h("p", { class: "disclaimer" }, "This is a planning sketch. It is not a survey, a septic design or a permit approval. ", projectLink("", "Code, limits and how it is tested"), "."),
   ];
 }
 

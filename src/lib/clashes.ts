@@ -27,7 +27,7 @@ export const CLASHES: readonly Clash[] = [
   { over: "structure", under: "buried-pipe", level: "warn", verb: "sits over", why: "The pipe could not be dug up for repair.", endsAllowed: true },
   { over: "structure", under: "power-line", level: "warn", verb: "is under", why: "Ask the power company for its clearance.", endsAllowed: true },
   { over: "structure", under: "tree", level: "fail", verb: "sits on" },
-  { over: "structure", under: "tree", level: "warn", verb: "is under the crown of", why: "Digging here cuts roots.", crown: true },
+  { over: "structure", under: "tree", level: "warn", verb: "is under", why: "Digging here cuts roots.", crown: true },
   { over: "driven", under: "well", level: "fail", verb: "runs over" },
   { over: "driven", under: "septic-open", level: "warn", verb: "runs over", why: "Vehicles pack the soil a septic bed drains into." },
   { over: "driven", under: "septic-tank", level: "warn", verb: "runs over", why: "A tank needs a lid rated for vehicles." },

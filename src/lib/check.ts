@@ -20,7 +20,8 @@ interface FindingBase {
   readonly otherId: string | null;
   /**
    * For a rule: "fail" and "warn" are too close, "ok" is clear, and "undecided" is too close to call,
-   * because the minimum falls within the error of the distance. A clash is only ever fail or warn.
+   * because the minimum falls within the error of the distance. For a clash: "fail" and "warn" overlap
+   * as drawn, and "undecided" is a gap so small that they may overlap.
    */
   readonly status: Level | "undecided" | "ok";
   readonly itemName: string;
@@ -30,6 +31,8 @@ export interface ClashFinding extends FindingBase {
   readonly type: "clash" | "lot";
   readonly verb: string;
   readonly why: string | null;
+  /** The gap and its error, when the two do not overlap as drawn but may on the ground. Null for a clash as drawn. */
+  readonly gap: { readonly link: Link; readonly error: Uncertainty } | null;
 }
 export interface RuleFinding extends FindingBase {
   readonly type: "rule";
@@ -42,8 +45,9 @@ export type Finding = ClashFinding | RuleFinding;
 
 export interface CheckResult {
   readonly findings: readonly Finding[];
+  /** Things that overlap, or cross the lot line, as drawn. */
   readonly clashes: number;
-  /** The three results of a rule check, counted apart. */
+  /** The three results, counted apart. Undecided includes things that may overlap. */
   readonly tooClose: number;
   readonly undecided: number;
   readonly clear: number;
@@ -67,18 +71,21 @@ export function checkLayout(lot: Lot, items: readonly Item[], packs: readonly Ru
 
   if (lot.corners.length > 2) {
     for (const p of placed) {
-      if (kindOf(p.item.kind)?.mayLeaveLot || insideLot(p.shape, lot.corners)) continue;
-      findings.push({
-        type: "lot", key: `lot:${p.item.id}`, itemId: p.item.id, otherId: null, status: "fail",
-        itemName: p.item.name, otherName: "the lot line", verb: "crosses", why: null,
-      });
+      if (kindOf(p.item.kind)?.mayLeaveLot) continue;
+      const base = { type: "lot", key: `lot:${p.item.id}`, itemId: p.item.id, otherId: null, itemName: p.item.name, why: null } as const;
+      if (!insideLot(p.shape, lot.corners)) {
+        findings.push({ ...base, status: "fail", otherName: "the lot line", verb: "crosses", gap: null });
+        continue;
+      }
+      const line = nearestSide(p.shape, lot, () => true), error = uncertaintyBetween(accuracyOf(p.item), lot.accuracy, site);
+      if (line && within(line.link, error)) findings.push({ ...base, status: "undecided", otherName: line.name, verb: "may cross", gap: { link: line.link, error } });
     }
   }
 
   placed.forEach((a, i) => {
     placed.forEach((b, j) => {
       if (i === j) return;
-      const hit = worstClash(a, b, j < i);
+      const hit = worstClash(a, b, j < i, site);
       if (hit) findings.push(hit);
     });
   });
@@ -102,7 +109,7 @@ export function checkLayout(lot: Lot, items: readonly Item[], packs: readonly Ru
   const count = (test: (f: Finding) => boolean): number => findings.filter(test).length;
   return {
     findings,
-    clashes: count((f) => f.type !== "rule"),
+    clashes: count((f) => f.type !== "rule" && f.status !== "undecided"),
     tooClose: count((f) => f.type === "rule" && (f.status === "fail" || f.status === "warn")),
     undecided: count((f) => f.status === "undecided"),
     clear: count((f) => f.type === "rule" && f.status === "ok"),
@@ -114,39 +121,64 @@ export function checkLayout(lot: Lot, items: readonly Item[], packs: readonly Ru
 /** Clashes sort ahead of short distances, and the shortest distances first. */
 const shortfall = (f: Finding): number => (f.type === "rule" ? minMetres(f.rule) - f.link.distance : Number.MAX_SAFE_INTEGER);
 
-/** The most serious clash between two things. `seen` skips same-kind pairs already reported the other way round. */
-function worstClash(a: Placed, b: Placed, seen: boolean): ClashFinding | null {
+/**
+ * True when the gap is smaller than its error, so the two may in fact touch. An unknown error is left
+ * to the rule checks: every pair of things on the lot might overlap if one of them could be anywhere.
+ */
+const within = (link: Link, error: Uncertainty): boolean => error.metres !== null && link.distance < error.metres - TOUCH;
+
+/**
+ * The most serious clash between two things. `seen` skips same-kind pairs already reported the other way round.
+ *
+ * A near miss only counts between something planned and something already there. Two planned things
+ * are set out from each other, so an attached garage is not in doubt. Two existing things are where they are.
+ */
+function worstClash(a: Placed, b: Placed, seen: boolean, site: SiteErrors): ClashFinding | null {
   let worst: ClashFinding | null = null;
+  const from = accuracyOf(a.item), to = accuracyOf(b.item);
+  const error = (from.placed === "planned") !== (to.placed === "planned") ? uncertaintyBetween(from, to, site) : null;
   for (const c of CLASHES) {
     if (!a.tags.has(c.over) || !b.tags.has(c.under) || (seen && a.tags.has(c.under) && b.tags.has(c.over))) continue;
     const under = c.crown ? crownShape(b.item) : b.shape;
-    if (!under || !shapesOverlap(a.shape, under)) continue;
-    if (c.endsAllowed && endsAt(b.shape, a.shape)) continue;
-    if (worst && (worst.status === "fail" || c.level === "warn")) continue;
+    if (!under) continue;
+    let status: ClashFinding["status"] = c.level, gap: ClashFinding["gap"] = null;
+    if (!shapesOverlap(a.shape, under)) {
+      const link = error && shapeLink(a.shape, under);
+      if (!link || !within(link, error)) continue;
+      status = "undecided";
+      gap = { link, error };
+    }
+    if (c.endsAllowed && endsAt(b.shape, a.shape, gap?.error.metres ?? 0)) continue;
+    if (worst && ORDER[worst.status] <= ORDER[status]) continue;
     worst = {
-      type: "clash", key: `clash:${a.item.id}:${b.item.id}`, itemId: a.item.id, otherId: b.item.id, status: c.level,
-      itemName: a.item.name, otherName: b.item.name, verb: c.verb, why: c.why ?? null,
+      type: "clash", key: `clash:${a.item.id}:${b.item.id}`, itemId: a.item.id, otherId: b.item.id, status, gap,
+      itemName: a.item.name, otherName: c.crown ? `the crown of ${b.item.name}` : b.item.name, verb: c.verb, why: c.why ?? null,
     };
   }
   return worst;
 }
 
-function endsAt(path: Shape, building: Shape): boolean {
+/** True when a pipe or driveway ends at the building, or within `reach` of it. */
+function endsAt(path: Shape, building: Shape, reach: number): boolean {
   if (path.core !== "line") return false;
   return [path.points[0], path.points.at(-1)].some((p) => {
     if (!p) return false;
     const l = shapeLink({ core: "point", points: [p], radius: path.radius }, building);
-    return !!l && l.distance === 0;
+    return !!l && l.distance <= reach;
   });
 }
 
 function nearestLotLine(a: Placed, rule: Rule, lot: Lot): { link: Link; name: string } | null {
   const any = rule.measuredFrom.includes(LOT_LINE);
   if (!any && !rule.measuredFrom.includes(LOT_LINE_DOWNSLOPE)) return null;
+  return nearestSide(a.shape, lot, (i) => any || !!lot.sides[i]?.downslope);
+}
+
+function nearestSide(shape: Shape, lot: Lot, counts: (side: number) => boolean): { link: Link; name: string } | null {
   let best: { link: Link; name: string } | null = null;
   edges(lot.corners, true).forEach((side, i) => {
-    if (!any && !lot.sides[i]?.downslope) return;
-    const link = linkToSegment(a.shape, side);
+    if (!counts(i)) return;
+    const link = linkToSegment(shape, side);
     if (link && (!best || link.distance < best.link.distance)) best = { link, name: lot.sides[i]?.name || `Side ${i + 1}` };
   });
   return best;

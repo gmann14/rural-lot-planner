@@ -4,6 +4,10 @@
   "private": true,
   "description": "Browser site planner for rural lots. Distance checks say clear, too close, or too close to call, and show the rule they came from.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gmann14/rural-lot-planner"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.13"

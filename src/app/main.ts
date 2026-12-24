@@ -7,7 +7,7 @@ import { createMap } from "./map";
 import { demoPack } from "./packs";
 import { onFit, renderPanel, renderTop, TABS } from "./panels";
 import { preparePrint } from "./print";
-import { flush, getDerived, load, redo, show, start, undo, view } from "./store";
+import { flush, followOtherTabs, getDerived, load, redo, show, start, undo, view } from "./store";
 
 const project = (await load()) ?? demoProject(demoPack());
 let map: ReturnType<typeof createMap> | null = null;
@@ -113,6 +113,7 @@ window.addEventListener("keydown", (e) => {
   if (e.shiftKey) redo();
   else undo();
 });
+followOtherTabs();
 window.addEventListener("beforeprint", preparePrint);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
 window.addEventListener("pagehide", flush);

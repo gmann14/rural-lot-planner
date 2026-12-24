@@ -39,6 +39,13 @@ async function phone() {
   await page.screenshot({ path: "docs/phone.jpg", type: "jpeg", quality: 82 });
 }
 
-await Promise.all([desktop(), phone()]);
+/** The picture shown when somebody shares a link to the page. */
+async function linkPreview() {
+  const page = await open({ viewport: { width: 1200, height: 630 } });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "public/preview.jpg", type: "jpeg", quality: 82 });
+}
+
+await Promise.all([desktop(), phone(), linkPreview()]);
 await browser.close();
 await server.close();

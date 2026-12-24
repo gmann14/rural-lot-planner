@@ -8,7 +8,7 @@ import { photoPairs } from "../lib/project";
 import { minMetres } from "../lib/rules";
 import { formatBearing } from "../lib/survey";
 import { formatLength, formatMeasured } from "../lib/units";
-import { lacksAccuracy, shortReading } from "../lib/words";
+import { lacksAccuracy, reading, shortReading } from "../lib/words";
 import { s, h } from "./dom";
 import { drawItem, labelPoint, labelRoom, pathData, tidyTurn, uprightAngle } from "./draw";
 import { change, endGesture, getDerived, getProject, isExisting, moveByHand, removeItem, show, view, type Layer } from "./store";
@@ -25,7 +25,7 @@ export function createMap(stage: HTMLElement): { render: () => void; fit: () => 
   const zoom = h("div", { id: "zoom" },
     h("button", { type: "button", "aria-label": "Zoom in", onclick: () => zoomBy(1.35) }, "+"),
     h("button", { type: "button", "aria-label": "Zoom out", onclick: () => zoomBy(1 / 1.35) }, "−"),
-    h("button", { type: "button", "aria-label": "Show the whole lot", onclick: () => fit() }, "Fit"));
+    h("button", { type: "button", "aria-label": "Fit the whole lot", onclick: () => fit() }, "Fit"));
   stage.append(svg, zoom, bar);
 
   const cams: { ground: Camera; photo: Camera } = { ground: { x: 0, y: 0, k: 1 }, photo: { x: 0, y: 0, k: 1 } };
@@ -295,15 +295,16 @@ export function createMap(stage: HTMLElement): { render: () => void; fit: () => 
     const labels: Node[] = [];
     const later: (() => void)[] = [];
     for (const f of check.findings) {
-      if (f.type !== "rule") continue;
+      const r = reading(f);
+      if (!r) continue;
       const mine = view.selected !== null && (f.itemId === view.selected || f.otherId === view.selected);
       const short = f.status === "fail" || f.status === "warn";
       const open = short || (f.status === "undecided" && !lacksAccuracy(f));
       if (!open && !mine) continue;
-      const a = toScreen(f.link.from), b = toScreen(f.link.to);
+      const a = toScreen(r.link.from), b = toScreen(r.link.to);
       const line = `M${a.x} ${a.y}L${b.x} ${b.y}`;
       out.push(s("path", { class: "measure-halo", d: line }), s("path", { class: `measure ${f.status}`, d: line }));
-      const put = (): void => place(open ? shortReading(f, project.units) : formatMeasured(f.link.distance, project.units), [0.5, 0.35, 0.65, 0.2, 0.8].map((t) => lerp(a, b, t)), `reading ${f.status}`, "middle", open && mine);
+      const put = (): void => place(open ? shortReading(f, project.units) : formatMeasured(r.link.distance, project.units), [0.5, 0.35, 0.65, 0.2, 0.8].map((t) => lerp(a, b, t)), `reading ${f.status}`, "middle", open && mine);
       if (open) put();
       else if (Math.hypot(a.x - b.x, a.y - b.y) > 46) later.push(put);
     }

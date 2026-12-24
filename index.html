@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- The page may load only its own files, so nothing entered here can be sent anywhere. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'" />
-    <meta name="description" content="Plan buildings, wells and septic on a rural lot from its survey, with distance checks that show their source." />
+    <meta name="description" content="Plan a house, well and septic system on a rural lot. It says what is clear, what is too close, and what is too close to call." />
     <title>Rural Lot Planner</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   </head>
   <body>
     <a class="skip" href="#panel">Skip to the controls</a>
-    <div id="app">
+    <main id="app">
       <section id="stage" aria-label="Map"></section>
       <section id="side">
         <header id="top"></header>
         <nav id="tabs" role="tablist" aria-label="Steps"></nav>
         <div id="panel" role="tabpanel" tabindex="-1"></div>
       </section>
-    </div>
+    </main>
     <div id="live" class="offscreen" role="status" aria-live="polite"></div>
     <div id="print" aria-hidden="true"></div>
     <noscript>This planner runs in your browser and needs JavaScript.</noscript>
