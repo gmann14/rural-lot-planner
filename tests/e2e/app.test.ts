@@ -308,9 +308,11 @@ for (const [width, height] of [[1280, 800], [390, 844], [320, 640]] as const) {
           .filter((e) => !(e.getAttribute("aria-label") || e.textContent?.trim() || ("labels" in e && (e.labels as NodeListOf<HTMLLabelElement> | null)?.length)))
           .map((e) => e.outerHTML.slice(0, 120));
         const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
-        return { page: document.documentElement.scrollWidth - innerWidth, panel: panel ? panel.scrollWidth - panel.clientWidth : -1, nameless, repeated: ids.filter((id, i) => ids.indexOf(id) !== i) };
+        const least = innerWidth < 768 ? 42 : 36;
+        const small = [...document.querySelectorAll<HTMLElement>("#panel select")].filter((e) => e.offsetParent && e.offsetHeight < least).map((e) => `${e.id} ${e.offsetHeight}`);
+        return { page: document.documentElement.scrollWidth - innerWidth, panel: panel ? panel.scrollWidth - panel.clientWidth : -1, nameless, small, repeated: ids.filter((id, i) => ids.indexOf(id) !== i) };
       });
-      expect(r, tab).toEqual({ page: 0, panel: 0, nameless: [], repeated: [] });
+      expect(r, tab).toEqual({ page: 0, panel: 0, nameless: [], small: [], repeated: [] });
     }
   });
 }
